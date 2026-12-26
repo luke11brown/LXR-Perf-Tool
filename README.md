@@ -120,8 +120,9 @@ deviation relative to 15°C and applies the usual table and chart rules. The
 paper trace uses actual OAT. No data are extrapolated below the AFM range.
 
 This is an app convention. The AFM does not specify performance at negative
-PA. Verify independently. The summary marks a positive reference margin as
-CHECK and still flags any shortfall.
+PA. Verify independently. A small note shows the actual PA and the 0 ft
+reference. A negative PA alone does not trigger a caution. Runway shortfalls,
+wind cautions and out-of-range inputs retain their usual alerts.
 
 #### Worked-example comparison
 

@@ -615,9 +615,8 @@
       const blocked = errors.length > 0;
       for (const el of panel.querySelectorAll(".metrics, .diagram, .figures, .breakdown")) el.hidden = blocked;
       const note = find(".pa-note");
-      note.hidden = !reference;
-      note.textContent = reference
-        ? `PA ${displayPressureAltitude(actualPa)} ft is below the AFM range. 0 ft reference only. Verify independently.` : "";
+      note.hidden = !reference || blocked;
+      note.textContent = note.hidden ? "" : `PA ${displayPressureAltitude(actualPa)} ft · Using 0 ft AFM reference`;
       const below = isaDev < 0 && !blocked;
       find(".isa-note").hidden = !below;
       find(".isa-note").textContent = below
@@ -639,10 +638,10 @@
         find(".diagram").innerHTML = runwayDiagram(runway, diagram, required, available);
       }
       find(".checkline").textContent = blocked ? "Distance check unavailable · verify with the AFM"
-        : (reference ? "0 ft reference · " : "") +
-          (limited ? "×  Insufficient " : reference ? "Within " : "✓  Within ") + key +
+        : (limited ? "×  Insufficient " : reference ? "Within " : "✓  Within ") + key +
           (arrival ? (diagram.wet ? " · Wet" : " · Dry") : "") + " · OM-C distance check" + (checks.length > 1 ? " (smallest margin)" : "");
-      find(".results").classList.toggle("caution", reference || blocked || warnings.length > 0);
+      find(".results").classList.toggle("reference", reference);
+      find(".results").classList.toggle("caution", blocked || warnings.length > 0);
       if (blocked) warnings.push(...new Set(errors));
       setWindWarning(find(".inline-warning"), warnings);
       find(".figures").innerHTML = figures.map(([name, value, unit = "m"]) =>
@@ -1679,12 +1678,9 @@
       });
     }
 
-    function setSummaryLine(id, text, ok, reference = "") {
+    function setSummaryLine(id, text, ok, reference = false) {
       const el = document.getElementById(id);
-      el.textContent = reference
-        ? (ok ? "CHECK" : "NOT OK") + " – " + reference + " · " + text.replace(/^(?:NOT )?OK – /, "")
-        : text;
-      el.classList.toggle("summary-line-warn", ok && !!reference);
+      el.textContent = text;
       el.classList.toggle("summary-line-ok", ok && !reference);
       el.classList.toggle("summary-line-bad", !ok);
     }
@@ -2025,7 +2021,7 @@
       function statusSpan(elId, ok, reference) {
         const el = document.getElementById(elId);
         el.textContent = (ok ? (reference ? "Within limit" : "OK") : "NOT OK") + (reference ? " · 0 ft reference" : "");
-        el.className = !ok ? "fact-status-bad" : reference ? "summary-line-warn" : "fact-status-ok";
+        el.className = !ok ? "fact-status-bad" : reference ? "" : "fact-status-ok";
       }
 
       const tora125Ok = reqTora125 <= runwayTora;
@@ -2082,7 +2078,7 @@
       }
 
       if (takeoffLimiting.length === 0) {
-        takeoffLimiterText.textContent = depReference ? "0 ft reference only · Verify takeoff performance." : "OK — take-off requirements within available runway.";
+        takeoffLimiterText.textContent = depReference ? "Within available runway at the 0 ft reference." : "OK — take-off requirements within available runway.";
         takeoffLimiterStrip.classList.toggle("ok", !depReference);
         takeoffLimiterStrip.classList.remove("bad");
       } else {
@@ -2092,7 +2088,7 @@
       }
 
       if (activeLdaOk) {
-        landingLimiterText.textContent = arrReference ? "0 ft reference only · Verify landing performance." : "OK — active LDR (OM-C) within LDA.";
+        landingLimiterText.textContent = arrReference ? "Within LDA at the 0 ft reference." : "OK — active LDR (OM-C) within LDA.";
         landingLimiterStrip.classList.toggle("ok", !arrReference);
         landingLimiterStrip.classList.remove("bad");
       } else {
@@ -2154,8 +2150,15 @@
       const sumPerfToText = declaredStopwayOrClearway
         ? `${toOk ? "OK" : "NOT OK"} – Minimum TORA ${Math.ceil(reqTora100)} m, TODA ${Math.ceil(reqToda115)} m and ASDA ${Math.ceil(reqAsda130)} m based on AFM TODR.`
         : `${toOk ? "OK" : "NOT OK"} – OM-C TORR (1.25 × AFM TODR) ${Math.ceil(reqTora125)} m ${toOk ? "≤" : ">"} TORA ${Math.floor(runwayTora)} m.`;
-      const referenceLabel = air => air.actualPa < 0 ? `0 ft reference (PA ${displayPressureAltitude(air.actualPa)} ft)` : "";
-      setSummaryLine("sumPerfTo", sumPerfToText, toOk, referenceLabel(depAir));
+      function setPerformanceSummary(id, text, ok, air) {
+        const reference = air.actualPa < 0;
+        if (reference) {
+          const label = `0 ft reference (PA ${displayPressureAltitude(air.actualPa)} ft)`;
+          text = text.replace(/^(?:NOT )?OK – /, (ok ? "Within limits" : "NOT OK") + " – " + label + " · ");
+        }
+        setSummaryLine(id, text, ok, reference);
+      }
+      setPerformanceSummary("sumPerfTo", sumPerfToText, toOk, depAir);
 
       const ldgCriterionOk = usingWet ? ldaWetOk : ldaDryOk;
       const sumPerfLdgText = usingWet
@@ -2165,7 +2168,7 @@
         : (ldgCriterionOk
           ? `OK – LDR dry (AFM) ${Math.ceil(ldgDistDry)} m; LDR dry (OM-C) ${Math.ceil(reqLdaDry)} m ≤ LDA ${round(runwayLda, 0)} m.`
           : `NOT OK – LDR dry (OM-C) ${Math.ceil(reqLdaDry)} m exceeds LDA ${round(runwayLda, 0)} m.`);
-      setSummaryLine("sumPerfLdg", sumPerfLdgText, ldgCriterionOk, referenceLabel(arrAir));
+      setPerformanceSummary("sumPerfLdg", sumPerfLdgText, ldgCriterionOk, arrAir);
 
       const sumWindText = windOk
         ? `OK – departure ${headStr.toLowerCase()}, ${formatAccountableWind(performanceHeadwind)}.\nArrival ${arrHeadStr.toLowerCase()}, ${formatAccountableWind(arrPerformanceHeadwind)}.\nWind speeds ≤ 40 kt, crosswind within 18 kt demonstrated where assessed, tailwind within ${MAX_RECOMMENDED_TAILWIND} kt recommendation.`
@@ -2177,9 +2180,7 @@
       const arrivalLabelForSummary = formatArrivalRunwayLabel();
       const runwayStatus = (ok, reference) => (ok ? "within limits" : "shortfall") + (reference ? " at 0 ft reference" : "");
       const sumRunwayText = `Departure ${runwayLabelForSummary} · TORA ${round(runwayTora, 0)} m, TODA ${round(runwayToda, 0)} m, ASDA ${round(runwayAsda, 0)} m · ${runwayStatus(toOk, depReference)}.\nArrival ${arrivalLabelForSummary} · LDA ${round(runwayLda, 0)} m · ${runwayStatus(ldgCriterionOk, arrReference)}.`;
-      const referencePhases = [depReference && "takeoff", arrReference && "landing"].filter(Boolean).join(" and ");
-      setSummaryLine("sumRunway", sumRunwayText, runwayOk,
-        referencePhases ? `Verify ${referencePhases} independently (0 ft reference)` : "");
+      setSummaryLine("sumRunway", sumRunwayText, runwayOk, depReference || arrReference);
 
       const nonCompliance = [];
       if (includeLoad && !wbOk) nonCompliance.push("W&B outside AFM limits");

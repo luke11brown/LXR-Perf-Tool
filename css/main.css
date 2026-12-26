@@ -850,6 +850,7 @@ input[type=number]::-webkit-inner-spin-button { appearance: none; }
 .metrics strong, .figures b { color: white; font-size: clamp(25px, 2.6vw, 34px); letter-spacing: -.03em; }
 .metrics small, .figures small { font-size: 15px; letter-spacing: 0; font-weight: 500; }
 .results { --margin: var(--data); }
+.results.reference { --margin: var(--text); }
 .results.limited { --margin: var(--bad); }
 .metrics div:last-child strong, .checkline { color: var(--margin); }
 .diagram { font-variant-numeric: tabular-nums; container-type: inline-size; }
@@ -1013,7 +1014,8 @@ footer { padding: 18px 0; text-align: center; }
 .pending { min-height: 290px; display: grid; justify-items: center; align-content: center; text-align: center; }
 .pending svg { width: 95px; fill: none; stroke: #667384; stroke-width: 1.75; margin-bottom: 16px; }
 .pending p { max-width: 330px; margin: 8px auto; line-height: 1.5; color: var(--muted); }
-.pa-note { color: var(--warn); border-left: 3px solid; padding: 3px 10px; margin-top: 12px; font-size: 14px; line-height: 1.4; }
+.pa-note { color: var(--muted); margin-top: 6px; font-size: 13px; line-height: 1.4; }
+.pa-note:not([hidden]) + .figures { margin-top: 14px; }
 .isa-note { color: #bddafa; font-size: 14px; margin-top: 12px; line-height: 1.45; }
 .trace-open { margin-top: 14px; width: 100%; }
 #traceViewer { color: var(--text); background: var(--panel); width: min(1040px, 98vw); max-width: none; max-height: 95dvh; padding: 0; border: 1px solid var(--border); border-radius: 14px; }
