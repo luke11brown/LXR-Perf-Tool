@@ -3,19 +3,20 @@
 Static Elixir takeoff and landing performance app with optional M&B,
 weather cross-checks and a printable kneeboard summary.
 
-Takeoff opens with LGKM 13 and example weather. Verify the runway, declared
-distances and conditions. Landing mirrors takeoff until you select its own preset
-or manual entry. The performance tables use the fixed AFM 630 kg reference.
-M&B is independent and excluded from the summary and PDF unless enabled on the
-M&B tab. No data is imported from AviBrief.
+Takeoff opens blank. Select a runway or enter one manually, check its condition,
+enter the weather and tap Calculate. Landing mirrors the departure inputs until
+you select its own preset or manual entry. Calculate each phase separately.
+Edits clear affected results. The combined summary and PDF require both phases.
+The performance tables use the fixed AFM 630 kg reference. M&B is independent
+and excluded from the summary and PDF unless enabled on the M&B tab. No data
+is imported from AviBrief.
 
 The tablet layout follows the mobile example on page 5 of APFC Section 2.
 The app uses Elixir data and true headings. No Boeing performance data applies.
 The smallest applicable OM-C distance margin is shown. Selecting an intersection
 uses its declared distances for checks, summary and export. The landing vacate
 target is a visual reference only. Required distances round up to whole metres
-and margins round down. Checks use unrounded values. Outside the table bounds,
-the app displays boundary values with a warning.
+and margins round down. Checks use unrounded values.
 
 This is an unofficial planning helper. It is not an AFM, OM-C, POH, dispatch
 release, or go/no-go authority. The pilot must verify all outputs against the
@@ -55,22 +56,65 @@ The envelope currently uses the AFM points shown in the app:
 
 ### Pressure altitude and ISA deviation
 
-Departure and arrival pressure altitude are calculated from field elevation and
-QNH. ISA deviation is calculated from OAT and the ISA temperature at that
-pressure altitude. Those values drive the performance table interpolation.
+Pressure altitude is estimated as elevation in ft + (1013.25 − QNH in hPa) × 30.
+The 30 ft/hPa conversion is an app approximation. AFM §1.4.2 defines standard
+temperature as 15°C minus 2°C per 1,000 ft of pressure altitude. Subtract this
+temperature from the actual OAT to obtain ISA deviation.
 
-### AFM performance interpolation
+### AFM performance interpolation and charts
 
-Take-off and landing base distances are stored as digitised AFM table values in
-`data/performance.json`.
+Source: Elixir Full Glass Cockpit AFM 0001493 Ed.01 Rev.04, March 27, 2026.
+All 48 metric entries for a level hard surface at 630 kg match the no-wind
+tables for takeoff (§5.3, p. 5-3) and standard landing (§5.7.1, p. 5-9).
+The 5° steep approach is excluded. In each table, the app interpolates
+linearly across ISA, ISA+10 and ISA+20 at each bounding altitude, then across
+the bounding rows (0, 2,000, 4,000, 6,000 ft). Climb uses the separate §5.5
+table. Below ISA the table calculation retains the ISA column without cold
+credit. This is an app convention. The AFM graphs also depict colder conditions.
 
-- Altitude grid: 0, 2000, 4000, and 6000 ft for TOLD.
-- Temperature grid: ISA, ISA+10, and ISA+20.
-- Take-off table returns AFM take-off run and 50 ft take-off distance.
-- Landing table returns AFM landing ground run and 50 ft landing distance.
+After a calculation, open **AFM charts · Run & distance**. The redraws follow
+pp. 5-4, 5-5, 5-10 and 5-11. The trace runs from OAT to the pressure-altitude
+line, across to zero wind, along the wind correction, then to the metre scale.
 
-The app linearly interpolates between altitude and temperature grid points. Rate
-of climb uses its own altitude/temperature table.
+- **App** uses the table calculation, ISA floor and OM-C wind.
+- **Paper · Actual OAT and OM-C wind** reads the bounding altitude lines at
+  constant actual OAT, then interpolates by altitude.
+- **Paper · Actual OAT and full component** does the same with unweighted wind
+  to compare against the AFM illustrations. Neither Paper view changes the
+  runway check. All graphs show hard-runway distances before OM-C multipliers.
+
+The lines use the tabulated anchors and approximate endpoints digitised from
+the Rev.04 figures. The graphs use separate wind factors for each metric.
+These are approximate ratios read from the printed guide lines, interpolated
+piecewise in knots. The AFM does not publish exact numerical wind multipliers.
+The trace and the calculation use the same ratios. The app withholds the
+phase check when either metric leaves the chart, pressure altitude is outside
+0–6,000 ft, or the deviation is below ISA−20°C or above ISA+20°C. The paper
+view only traces points supported by its two panels. These bounds govern
+the app, not the aircraft's operating envelope.
+
+#### Worked-example comparison
+
+All four examples are at 2,000 ft PA. Apply the indicated wind directly to
+the graph, without halving it again. Distances are metres before OM-C factors.
+
+| AFM page | OAT | Headwind | AFM illustration | Previous estimate | Revised estimate |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 5-4 Takeoff run | 15°C | 4 kt | 270 | 267.5 | 267.5 |
+| 5-5 Takeoff distance | 15°C | 2 kt | 520 | 502.2 | 514.0 |
+| 5-10 Landing run | 25°C | 4 kt | 220 | 232.2 | 219.4 |
+| 5-11 Landing distance | 25°C | 4 kt | 545 | 542.6 | 545.0 |
+
+For example, the takeoff distance table gives 522 + 0.4 × (564 − 522) =
+538.8 m at ISA+4°C. The digitised 2 kt headwind factor is 0.954, giving
+514.0 m versus the illustrative 520 m. The residual is unresolved. Verify
+against the original manual. Tests record the differences, not an approved
+error tolerance.
+
+**Print / PDF** creates one A4 sheet for the selected phase, with both graphs
+sized in PDF points to match the AFM. Use actual size (100%), disable fit to
+page and browser headers, and measure the 50 mm check line. Check that the
+paper chart itself has also been printed at original scale.
 
 ### Surface factors
 
@@ -98,14 +142,10 @@ Performance correction uses the OM-C accountable wind component:
 - Headwind credit: 50% of reported headwind component.
 - Tailwind penalty: 150% of reported tailwind component.
 
-The accountable component is capped to the digitised wind correction table
-limits before interpolation:
-
-- Headwind correction table limit: 14 kt.
-- Tailwind correction table limit: 10 kt.
-
-Wind correction factors are stored separately for take-off run, take-off
-distance, landing run, and landing distance.
+App wind limits are 14 kt headwind and 10 kt tailwind for the accountable
+component. Individual guide curves or chart axes may end earlier. The AFM
+recommended tailwind maximum remains 5 kt (§5.9.2). A visible guide curve
+does not establish permission to operate in that wind.
 
 ### OM-C runway factors
 
@@ -154,6 +194,7 @@ authoritative sources.
 
 - `index.html` - page markup and app shell.
 - `css/main.css` - visual styling.
+- `js/charts.js` - AFM graph scales, tracing, zoom and print.
 - `js/app.js` - application logic, calculations, charts, local storage, weather
   parsing, and PDF export.
 - `favicon.svg` - app favicon and header logo.
@@ -243,5 +284,6 @@ an approved source.
 
 ```powershell
 node --check js/app.js
+node --check js/charts.js
 node --test scripts/*.test.mjs
 ```

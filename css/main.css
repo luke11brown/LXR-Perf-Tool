@@ -1218,3 +1218,38 @@ footer { padding: 18px 0; text-align: center; }
   .inputs:has(> :nth-child(4)) { grid-auto-flow: column; grid-template-columns: none; }
   .inputs:has(> :nth-child(4)) label { font-size: 11px; }
 }
+
+.entry:not(.attempted) :is(input,select):invalid { border-color: #51565e; }
+.entry.attempted select:invalid { border-color: var(--bad); }
+.entry select:invalid { color: var(--muted); }
+.pending { min-height: 290px; display: grid; justify-items: center; align-content: center; text-align: center; }
+.pending svg { width: 95px; fill: none; stroke: #667384; stroke-width: 1.75; margin-bottom: 16px; }
+.pending p { max-width: 330px; margin: 8px auto; line-height: 1.5; color: var(--muted); }
+.isa-note { color: #bddafa; font-size: 14px; margin-top: 12px; line-height: 1.45; }
+.trace-open { margin-top: 14px; width: 100%; }
+#traceViewer { color: var(--text); background: var(--panel); width: min(1040px, 98vw); max-width: none; max-height: 95dvh; padding: 0; border: 1px solid var(--border); border-radius: 14px; }
+#traceViewer::backdrop { background: #080c12cf; }
+body:has(#traceViewer[open]) { overflow: hidden; }
+.trace-tools, .trace-mode { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 18px; }
+.trace-tools { position: sticky; top: 0; z-index: 1; background: var(--panel); border-bottom: 1px solid var(--border); }
+.trace-tools h2 { font-size: 18px; margin-right: auto; }
+.trace-mode select { flex: 1; min-height: 42px; }
+#traceSheets { padding: 0 16px 10px; }
+.trace-sheet { background: white; color: #162534; margin-top: 14px; padding: 14px; border-radius: 8px; }
+.trace-sheet h3 { font-size: 18px; display: block; }
+.trace-sheet p, .trace-help { font-size: 14px; line-height: 1.45; margin: 5px 0; }
+.trace-help { padding: 0 16px 14px; color: var(--muted); }
+.trace-scroll { overflow-x: auto; }
+.trace-scroll svg { display: block; width: 100%; margin: auto; }
+.zoomed .trace-scroll svg { width: 1400px; }
+.trace-sheet strong { color: #a11f36; }
+@media(max-width:700px) {
+  .pending { min-height: 150px; }
+  .pending svg { display:none; }
+  .trace-tools, .trace-mode { padding: 9px; }
+  .trace-tools h2 { font-size: 16px; }
+  .trace-mode label { width: 100%; }
+  #traceSheets { padding-inline: 6px; }
+  .trace-sheet { padding: 9px; }
+}
+.trace-example { border-top: 1px solid #c3cbd5; padding-top: 7px; color: #773607; }

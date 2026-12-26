@@ -48,7 +48,7 @@
     }
 
     async function loadPerformanceData() {
-      const data = await loadJson("./data/performance.json", "performance data");
+      const data = await loadJson("./data/performance.json?v=rev04-1", "performance data");
       const limits = data.limits || {};
       const windFactorLimits = data.windFactorLimits || {};
 
@@ -531,32 +531,59 @@
       return match ? match[0] : "";
     }
 
-    function outsideDistanceTable(pa, isaDev) {
-      return pa < ALT_GRID_TOLD[0] || pa > ALT_GRID_TOLD.at(-1) ||
-        isaDev < TEMP_DEV_GRID[0] || isaDev > TEMP_DEV_GRID.at(-1);
+    // Results are committed independently. Recomputing the shared workspace
+    // (e.g. on resize, weather refresh or tab change) cannot commit a phase.
+    const calculatedInputs = new Map();
+
+    function phaseSignature(panel) {
+      const values = [...panel.querySelectorAll(".entry input:not([readonly]), .entry select")].map(el => el.value);
+      if (panel.id === "tab-landing" && arrivalUsesDepartureRunway) values.push(getValue("savedRunwaySelect"));
+      return JSON.stringify(values);
     }
 
-    function renderPhase(id, { runway, checks, figures, direction, heading, speed, warnings, pa, isaDev }) {
+    function phaseInvalid(panel) {
+      return panel.querySelector(".entry :invalid") ||
+        (panel.id === "tab-landing" && arrivalUsesDepartureRunway && document.querySelector("#tab-takeoff .entry :invalid"));
+    }
+
+    function renderPhase(id, { runway, checks, figures, direction, heading, speed, warnings, pa, isaDev, component, base }) {
       const panel = document.getElementById(id);
       const find = selector => panel.querySelector(selector);
       const arrival = id === "tab-landing";
       const linked = arrival && arrivalUsesDepartureRunway;
-      const invalid = find(".entry :invalid") || (linked && document.querySelector("#tab-takeoff .entry :invalid"));
-      find(".results").hidden = !!invalid;
-      find(".invalid").hidden = !invalid;
-      find(".invalid").textContent = linked ? "Check the linked takeoff inputs." : "Check the highlighted fields before calculating.";
-      find(".derived").hidden = !!invalid;
+      const invalid = phaseInvalid(panel);
+      if (invalid || calculatedInputs.get(id) !== phaseSignature(panel)) calculatedInputs.delete(id);
+      const ready = calculatedInputs.has(id);
+      find(".results").hidden = !ready;
+      find(".invalid").hidden = !(invalid && find(".entry").classList.contains("attempted"));
+      find(".pending").hidden = ready || !find(".invalid").hidden;
+      find(".invalid").textContent = linked ? "Complete the linked takeoff inputs or choose a landing runway." : "Complete the highlighted fields before calculating.";
+      find(".derived").hidden = !ready;
+      if (!ready) {
+        find(".derived").querySelectorAll("input").forEach(input => input.value = "");
+        find(".trace-open").onclick = null;
+      }
 
       const station = getMetarStationFromRunway(runway);
       const proxy = station && station !== getRunwayIcao(runway);
       find(".source").textContent = linked ? "Using takeoff runway and conditions. Select another preset or manual entry to edit."
         : proxy ? station + " proxy · Enter local wind, OAT and QNH."
         : station ? station + " · Verify local conditions." : "Manual inputs · Select a preset to fetch weather.";
-      const weatherPanel = linked ? document.getElementById("tab-takeoff") : panel;
-      if (!weatherPanel.dataset.weatherEdited) find(".source").prepend("Example weather · ");
       find(".wx-actions").hidden = linked;
       find(".wx-actions").querySelectorAll("button:not(.paste)").forEach(btn => btn.hidden = !station);
-      if (invalid) return;
+      if (!ready) return false;
+
+      const inputs = { arrival, pa, dev: isaDev, component, base, vrb: direction === "VRB",
+        label: arrival ? formatArrivalRunwayLabel() : formatRunwayLabel() };
+      find(".trace-open").onclick = () => showTraceViewer(inputs);
+      const phase = arrival ? "landing" : "takeoff";
+      const errors = ["run", "distance"].map(metric => traceData(phase + "_" + metric, inputs, "app").error).filter(Boolean);
+      const blocked = errors.length > 0;
+      for (const el of panel.querySelectorAll(".metrics, .diagram, .figures, .breakdown")) el.hidden = blocked;
+      const below = isaDev < 0 && !blocked;
+      find(".isa-note").hidden = !below;
+      find(".isa-note").textContent = below
+        ? `Below ISA. The app uses the ISA column (${round(isaAt(pa), 1)}°C) with no cold credit. Select actual OAT in AFM charts to compare.` : "";
 
       const [key, available, required] = checks.reduce((a, b) => a[1] - a[2] <= b[1] - b[2] ? a : b);
       const margin = Math.floor(available - required);
@@ -575,17 +602,18 @@
       find(".strip span").textContent = parts ? String(parts.number).padStart(2, "0") + parts.suffix : "";
       find(".strip em").textContent = parts ? reciprocalRunwayDesignator(parts).split("_").pop() : "";
       find(".scale").innerHTML = `<span>0 m</span><span>${Math.floor(available / 2)} m</span><span>${Math.floor(available)} m</span>`;
-      const outside = outsideDistanceTable(pa, isaDev);
-      find(".checkline").textContent = (limited ? "×  Insufficient " : "✓  Within ") + key +
-        " · OM-C distance check" + (checks.length > 1 ? " (smallest margin)" : "");
-      find(".results").classList.toggle("caution", outside || warnings.length > 0);
-      if (outside) warnings.push("Outside the AFM distance table. Values use the nearest table boundary. Verify independently.");
+      find(".checkline").textContent = blocked ? "Distance check unavailable · verify with the AFM"
+        : (limited ? "×  Insufficient " : "✓  Within ") + key +
+          " · OM-C distance check" + (checks.length > 1 ? " (smallest margin)" : "");
+      find(".results").classList.toggle("caution", blocked || warnings.length > 0);
+      if (blocked) warnings.push(...new Set(errors));
       setWindWarning(find(".inline-warning"), warnings);
       find(".figures").innerHTML = figures.map(([name, value, unit = "m"]) =>
         `<div><span>${name}</span><b>${value} <small>${unit}</small></b></div>`).join("");
       const angle = Number(direction) - heading;
       find(".vector").style.display = speed && Number.isFinite(angle) ? "" : "none";
-      find(".vector").setAttribute("transform", `rotate(${angle} 50 50)`);
+      find(".vector").setAttribute("transform", `rotate(${Number.isFinite(angle) ? angle : 0} 50 50)`);
+      return !blocked;
     }
 
     function setWindWarning(el, warnings) {
@@ -609,9 +637,14 @@
           calculateAll();
         });
         entry.querySelector(".calculate").addEventListener("click", () => {
+          entry.classList.add("attempted");
           calculateAll();
-          const bad = entry.querySelector(":invalid");
-          if (bad) return bad.reportValidity();
+          const bad = phaseInvalid(panel);
+          if (bad && entry.contains(bad)) return bad.reportValidity();
+          if (!bad) {
+            calculatedInputs.set(panel.id, phaseSignature(panel));
+            calculateAll();
+          }
           output.scrollIntoView({ block: "nearest" });
           output.animate([{ opacity: 0.55 }, { opacity: 1 }], 220);
         });
@@ -1159,6 +1192,14 @@
         statusEl.className = "res-main summary-line-warn";
         detailEl.textContent = `Visibility/cloud ceiling are parsed from the fetched METAR; wind checks use the editable wind fields. Limits: ${selectedOmCWeatherLimitsText()}.`;
         return { ok: false, assessed: false, text };
+      }
+
+      const windPanel = isArrivalPhase && !arrivalUsesDepartureRunway ? "#tab-landing" : "#tab-takeoff";
+      if (document.querySelector(windPanel + " .weather-fields :invalid")) {
+        statusEl.textContent = "Weather not assessed. Complete local conditions first.";
+        statusEl.className = "res-main summary-line-warn";
+        detailEl.textContent = "Check wind, temperature and QNH.";
+        return { ok: false, assessed: false, text: statusEl.textContent };
       }
 
       const visibilityKm = metar.visibilityM === null || metar.visibilityM === undefined ? null : metar.visibilityM / 1000;
@@ -1760,7 +1801,7 @@
       const depRunwayLda = parseFloat(document.getElementById("runwayLda").value) || runwayTora;
       const runwayLda = parseFloat(document.getElementById("arrLda").value) || 1;
       const pa = fieldElev + (1013.25 - qnh) * 30;
-      const isaTemp = 15 - 2 * (pa / 1000);
+      const isaTemp = isaAt(pa);
       const isaDev = oat - isaTemp;
 
       document.getElementById("pa").value = round(pa, 0);
@@ -1770,7 +1811,7 @@
       const arrQnh = parseFloat(document.getElementById("arrQnh").value) || qnh;
       const arrOat = Number(getValue("arrOat"));
       const arrPa = arrFieldElev + (1013.25 - arrQnh) * 30;
-      const arrIsaTemp = 15 - 2 * (arrPa / 1000);
+      const arrIsaTemp = isaAt(arrPa);
       const arrIsaDev = arrOat - arrIsaTemp;
       document.getElementById("arrPa").value = round(arrPa, 0);
       document.getElementById("arrIsaDev").value = round(arrIsaDev, 1);
@@ -1849,10 +1890,10 @@
       if (arrWindSpd > MAX_WIND) arrWindWarnings.push(`Wind speed ${round(arrWindSpd, 1)} kt exceeds 40 kt limit.`);
       if (tailwind > MAX_RECOMMENDED_TAILWIND) depWindWarnings.push(`Tailwind ${round(tailwind, 1)} kt exceeds AFM recommended maximum ${MAX_RECOMMENDED_TAILWIND} kt.`);
       if (arrTailwind > MAX_RECOMMENDED_TAILWIND) arrWindWarnings.push(`Tailwind ${round(arrTailwind, 1)} kt exceeds AFM recommended maximum ${MAX_RECOMMENDED_TAILWIND} kt.`);
-      if (performanceTailwind > WIND_FACTOR_LIMIT_TAIL) depWindWarnings.push(`Accountable tailwind correction is capped at ${WIND_FACTOR_LIMIT_TAIL} kt for chart validity.`);
-      if (arrPerformanceTailwind > WIND_FACTOR_LIMIT_TAIL) arrWindWarnings.push(`Accountable tailwind correction is capped at ${WIND_FACTOR_LIMIT_TAIL} kt for chart validity.`);
-      if (performanceHeadwind > WIND_FACTOR_LIMIT_HEAD) depWindWarnings.push(`Accountable headwind correction is capped at ${WIND_FACTOR_LIMIT_HEAD} kt for chart validity.`);
-      if (arrPerformanceHeadwind > WIND_FACTOR_LIMIT_HEAD) arrWindWarnings.push(`Accountable headwind correction is capped at ${WIND_FACTOR_LIMIT_HEAD} kt for chart validity.`);
+      if (performanceTailwind > WIND_FACTOR_LIMIT_TAIL) depWindWarnings.push(`Accountable tailwind correction exceeds ${WIND_FACTOR_LIMIT_TAIL} kt for chart validity.`);
+      if (arrPerformanceTailwind > WIND_FACTOR_LIMIT_TAIL) arrWindWarnings.push(`Accountable tailwind correction exceeds ${WIND_FACTOR_LIMIT_TAIL} kt for chart validity.`);
+      if (performanceHeadwind > WIND_FACTOR_LIMIT_HEAD) depWindWarnings.push(`Accountable headwind correction exceeds ${WIND_FACTOR_LIMIT_HEAD} kt for chart validity.`);
+      if (arrPerformanceHeadwind > WIND_FACTOR_LIMIT_HEAD) arrWindWarnings.push(`Accountable headwind correction exceeds ${WIND_FACTOR_LIMIT_HEAD} kt for chart validity.`);
 
       const depWeatherMinima = assessWeatherMinima({
         phase: "departure",
@@ -1897,7 +1938,7 @@
       document.getElementById("toRun").textContent = Math.ceil(toRun);
       document.getElementById("toDist").textContent = Math.ceil(toDist);
       const ldgRunEl = document.getElementById("ldgRun");
-      if (ldgRunEl) ldgRunEl.textContent = round(usingWet ? ldgRunWet : ldgRunDry, 0);
+      if (ldgRunEl) ldgRunEl.textContent = Math.ceil(usingWet ? ldgRunWet : ldgRunDry);
       const ldgDistEl = document.getElementById("ldgDist");
       if (ldgDistEl) ldgDistEl.textContent = Math.ceil(activeLdgDist);
       document.getElementById("ldgDistDry").textContent = Math.ceil(ldgDistDry);
@@ -2143,7 +2184,8 @@
         landingLimiterStrip.classList.remove("ok");
       }
 
-      renderPhase("tab-takeoff", {
+      const takeoffReady = renderPhase("tab-takeoff", {
+        component: headwind, base: baseTO,
         runway: getSelectedRunway("savedRunwaySelect"),
         checks: declaredStopwayOrClearway
           ? [["TORA", runwayTora, reqToraRun], ["TODA", runwayToda, reqToda115], ["ASDA", runwayAsda, reqAsda130]]
@@ -2151,17 +2193,18 @@
         figures: [["TORR · AFM", Math.ceil(toRun)], ["TODR · AFM", Math.ceil(toDist)], ["Climb · 76 kt", Math.round(roc), "ft/min"]],
         direction: windDirRaw, heading: rwHeading, speed: windSpd, warnings: depWindWarnings, pa, isaDev,
       });
-      renderPhase("tab-landing", {
+      const landingReady = renderPhase("tab-landing", {
+        component: arrHeadwind, base: baseLDG,
         runway: getArrivalRunwayForVisuals(),
         checks: [["LDA", runwayLda, activeReqLdaVal]],
-        figures: [["LDR · AFM", Math.ceil(activeLdgDist)], ["Dry · OM-C", Math.ceil(reqLdaDry)], ["Wet · OM-C", Math.ceil(reqLdaWet)]],
+        figures: [["Run · AFM", Math.ceil(usingWet ? ldgRunWet : ldgRunDry)], ["LDR · AFM", Math.ceil(activeLdgDist)], [usingWet ? "Dry · OM-C" : "Wet · OM-C", Math.ceil(usingWet ? reqLdaDry : reqLdaWet)]],
         direction: arrWindDirRaw, heading: arrHeading, speed: arrWindSpd, warnings: arrWindWarnings, pa: arrPa, isaDev: arrIsaDev,
       });
-      const invalid = !!document.querySelector(".flight .entry :invalid");
+      const invalid = !takeoffReady || !landingReady;
       document.getElementById("exportPdfBtn").disabled = invalid;
       document.querySelector("#tab-summary .card").hidden = invalid;
       document.querySelector("#tab-summary .section-title").textContent = invalid
-        ? "Correct invalid runway or weather fields before reviewing the summary." : "Operational summary";
+        ? "Calculate both takeoff and landing within chart limits for the combined summary and PDF." : "Operational summary";
       const includeLoad = document.getElementById("includeLoad").checked;
       const sumWbText = wbOk
         ? `OK – TOW ${formatDecimal(massTO)} kg at ${formatDecimal(cgTO)} mm; landing ${formatDecimal(massLW)} kg at ${formatDecimal(cgLW)} mm after ${round(plannedFuelBurnL, 1)} L burn; zero fuel ${formatDecimal(massZF)} kg at ${formatDecimal(cgZF)} mm. Max fuel by 630 kg limit ${round(maxFuelByWeightL, 1)} L.`
@@ -2207,9 +2250,6 @@
       setSummaryLine("sumRunway", sumRunwayText, runwayOk);
 
       const nonCompliance = [];
-      if (outsideDistanceTable(pa, isaDev) || outsideDistanceTable(arrPa, arrIsaDev)) {
-        nonCompliance.push("outside AFM table, check boundary values");
-      }
       if (includeLoad && !wbOk) nonCompliance.push("W&B outside AFM limits");
       if (!toOk) nonCompliance.push("take-off requirement not met");
       if (!ldgCriterionOk) nonCompliance.push("landing requirement not met");
@@ -2339,9 +2379,10 @@
     }
 
     function exportReportToPdf() {
+      calculateAll();
+      if (document.getElementById("exportPdfBtn").disabled) return;
       const reportWindow = window.open("", "_blank");
       try {
-        calculateAll();
 
       const momentRows = collectMomentRowsForExport();
       const now = new Date();
@@ -2432,6 +2473,12 @@
       const ldaDryBad = startsNotOk("reqLdaDryStatus");
       const ldaWetBad = startsNotOk("reqLdaWetStatus");
       const requiredTorrReport = declaredStopwayOrClearwayReport ? getText("reqToraRun") : getText("reqTora125");
+
+      function isaNotesForExport() {
+        return [...document.querySelectorAll(".isa-note:not([hidden])")].map(note =>
+          `<p>${note.closest(".flight").id === "tab-takeoff" ? "Takeoff" : "Landing"} · Below ISA. ISA column used without cold credit.</p>`
+        ).join("");
+      }
 
       function printMargins(id, name) {
         const panel = document.getElementById(id);
@@ -2627,6 +2674,7 @@
           <div class="k">LDA</div><div class="v">${escHtml(getText("declLda"))}</div>
         </div>
         <div class="box perf kv">
+          <div class="k">Landing run (AFM)</div><div class="v">${escHtml(getText("ldgRun"))} m</div>
           <div class="k">LDR dry (AFM)</div><div class="v">${escHtml(getText("ldgDistDry"))} m</div>
           <div class="k">LDR wet (AFM)</div><div class="v">${escHtml(getText("ldgDistWet"))} m</div>
           <div class="k">LDR dry (OM-C)</div><div class="v${classIfBad(ldaDryBad)}">${escHtml(getText("reqLdaDry"))} m</div>
@@ -2635,6 +2683,7 @@
       </div>
 
       <h2>Operational summary</h2>
+      ${isaNotesForExport()}
       <div class="box warn">
         ${complianceText ? `<div class="compliance-alert">${escHtml(complianceText)}</div>` : ""}
         ${renderCompactStatusLine("W&B", getText("sumWb"), 105)}
@@ -2821,10 +2870,6 @@
         document.getElementById(id)?.addEventListener("change", calculateAll);
       });
 
-      if (PRESET_RUNWAYS.LGKM_13) {
-        savedRunwaySelect.value = "LGKM_13";
-        setRunwayFields(PRESET_RUNWAYS.LGKM_13);
-      }
       updateArrivalWeatherControls();
       updateIntersectionControls();
       updateWeatherMinimaControls();

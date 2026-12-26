@@ -12,7 +12,7 @@
   <script async src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
-  <link rel="stylesheet" href="./css/main.css?v=2" />
+  <link rel="stylesheet" href="./css/main.css?v=4" />
 </head>
 
 <body>
@@ -28,7 +28,7 @@
         <button class="tab-button" aria-pressed="false" data-tab-target="tab-load"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v17M6 21h12M3 6h18M5 6l-4 9h8zM19 6l-4 9h8z"/></svg>M&amp;B</button>
       </nav>
       <div class="page-title"></div>
-      <button id="exportPdfBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10H3v11h18V10h-2M12 15V2m-5 5 5-5 5 5"/></svg>Export PDF</button>
+      <button id="exportPdfBtn" disabled title="Calculate takeoff and landing for the combined report"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10H3v11h18V10h-2M12 15V2m-5 5 5-5 5 5"/></svg>Export PDF</button>
     </div>
   </header>
   <main>
@@ -51,7 +51,8 @@
               </div>
               <div class="field">
                 <label for="surface">Condition</label>
-                <select id="surface">
+                <select id="surface" required>
+                  <option value="" selected disabled>Select</option>
                   <option value="dry">Dry</option>
                   <option value="wet">Wet</option>
                 </select>
@@ -71,29 +72,29 @@
             <div class="inputs">
               <div class="field">
                 <label for="rwHeading">Heading (°T)</label>
-                <input id="rwHeading" type="number" inputmode="decimal" value="137" step="any" min="0" max="360" required />
+                <input id="rwHeading" type="number" inputmode="decimal" step="any" min="0" max="360" required />
               </div>
               <div class="field">
                 <label for="fieldElev">Elevation (ft)</label>
-                <input id="fieldElev" type="number" inputmode="decimal" value="200" step="any" required />
+                <input id="fieldElev" type="number" inputmode="decimal" step="any" required />
               </div>
             </div>
             <div class="inputs">
               <div class="field">
                 <label for="runwayTora">TORA (m)</label>
-                <input id="runwayTora" type="number" inputmode="decimal" value="1330" step="any" min="1" required />
+                <input id="runwayTora" type="number" inputmode="decimal" step="any" min="1" required />
               </div>
               <div class="field">
                 <label for="runwayToda">TODA (m)</label>
-                <input id="runwayToda" type="number" inputmode="decimal" value="1330" step="any" min="1" required />
+                <input id="runwayToda" type="number" inputmode="decimal" step="any" min="1" required />
               </div>
               <div class="field">
                 <label for="runwayAsda">ASDA (m)</label>
-                <input id="runwayAsda" type="number" inputmode="decimal" value="1330" step="any" min="1" required />
+                <input id="runwayAsda" type="number" inputmode="decimal" step="any" min="1" required />
               </div>
               <div class="field">
                 <label for="runwayLda">LDA (m)</label>
-                <input id="runwayLda" type="number" inputmode="decimal" value="1330" step="any" min="1" required />
+                <input id="runwayLda" type="number" inputmode="decimal" step="any" min="1" required />
               </div>
             </div>
           </div>
@@ -112,24 +113,24 @@
             <div class="inputs">
               <div class="field">
                 <label for="windDir">Wind from (°T / VRB)</label>
-                <input id="windDir" type="text" inputmode="text" value="137" required pattern="([0-9]{1,3}|[vV][rR][bB])" />
+                <input id="windDir" type="text" inputmode="text" required pattern="([0-9]{1,3}|[vV][rR][bB])" />
               </div>
               <div class="field">
                 <label for="windSpd">Wind speed (kt)</label>
-                <input id="windSpd" type="number" inputmode="decimal" value="0" step="any" min="0" required />
+                <input id="windSpd" type="number" inputmode="decimal" step="any" min="0" required />
               </div>
             </div>
             <div class="inputs">
               <div class="field">
                 <label for="oat">OAT (°C)</label>
-                <input id="oat" type="number" inputmode="decimal" value="15" step="any" required />
+                <input id="oat" type="number" inputmode="decimal" step="any" required />
               </div>
               <div class="field">
                 <label for="qnh">QNH (hPa)</label>
-                <input id="qnh" type="number" inputmode="decimal" value="1013" step="any" min="1" required />
+                <input id="qnh" type="number" inputmode="decimal" step="any" min="1" required />
               </div>
             </div>
-            <div class="derived">
+            <div class="derived" hidden>
               <div class="field">
                 <label for="pa">Pressure alt. (ft)</label>
                 <input id="pa" type="number" readonly />
@@ -143,8 +144,13 @@
           <button class="calculate" id="calcBtn">Calculate takeoff <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
         </div>
         <div class="output">
+          <div class="pending" role="status">
+            <svg viewBox="0 0 112 72" aria-hidden="true"><path d="M5 65H107M16 58V8M17 30h41l17 13h29M40 58V30M75 58V43"/><path d="M40 58V30H58L75 43H104" stroke="var(--accent)" stroke-width="3"/></svg>
+            <h3>Awaiting calculation</h3>
+            <p>Enter runway and conditions, then tap Calculate to see distances and AFM traces.</p>
+          </div>
           <div class="invalid" hidden>Check the highlighted fields before calculating.</div>
-          <div class="results">
+          <div class="results" hidden>
             <div class="result-head"><h3>Takeoff results</h3><span class="runway-name"></span></div>
             <div class="metrics" aria-live="polite"></div>
             <div class="diagram" aria-hidden="true">
@@ -153,6 +159,11 @@
             </div>
             <div class="checkline"></div>
             <div class="figures"></div>
+            <div class="isa-note" hidden></div>
+            <button class="trace-open" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18M7 17V9h6l4 5h4"/></svg>
+              AFM charts · Run &amp; distance
+            </button>
             <div class="wind">
               <svg viewBox="0 0 100 100" aria-hidden="true">
                 <circle cx="50" cy="50" r="47"/><circle cx="50" cy="50" r="42" stroke-width="5" stroke-dasharray="1 10"/>
@@ -278,7 +289,8 @@
               </div>
               <div class="field">
                 <label for="arrSurface">Condition</label>
-                <select id="arrSurface">
+                <select id="arrSurface" required>
+                  <option value="" selected disabled>Select</option>
                   <option value="dry">Dry</option>
                   <option value="wet">Wet</option>
                 </select>
@@ -298,15 +310,15 @@
             <div class="inputs">
               <div class="field">
                 <label for="arrHeading">Heading (°T)</label>
-                <input id="arrHeading" type="number" inputmode="decimal" value="137" step="any" min="0" max="360" required />
+                <input id="arrHeading" type="number" inputmode="decimal" step="any" min="0" max="360" required />
               </div>
               <div class="field">
                 <label for="arrFieldElev">Elevation (ft)</label>
-                <input id="arrFieldElev" type="number" inputmode="decimal" value="200" step="any" required />
+                <input id="arrFieldElev" type="number" inputmode="decimal" step="any" required />
               </div>
               <div class="field">
                 <label for="arrLda">LDA (m)</label>
-                <input id="arrLda" type="number" inputmode="decimal" value="1330" step="any" min="1" required />
+                <input id="arrLda" type="number" inputmode="decimal" step="any" min="1" required />
               </div>
             </div>
 
@@ -326,24 +338,24 @@
             <div class="inputs">
               <div class="field">
                 <label for="arrWindDir">Wind from (°T / VRB)</label>
-                <input id="arrWindDir" type="text" inputmode="text" value="137" required pattern="([0-9]{1,3}|[vV][rR][bB])" />
+                <input id="arrWindDir" type="text" inputmode="text" required pattern="([0-9]{1,3}|[vV][rR][bB])" />
               </div>
               <div class="field">
                 <label for="arrWindSpd">Wind speed (kt)</label>
-                <input id="arrWindSpd" type="number" inputmode="decimal" value="0" step="any" min="0" required />
+                <input id="arrWindSpd" type="number" inputmode="decimal" step="any" min="0" required />
               </div>
             </div>
             <div class="inputs">
               <div class="field">
                 <label for="arrOat">OAT (°C)</label>
-                <input id="arrOat" type="number" inputmode="decimal" value="15" step="any" required />
+                <input id="arrOat" type="number" inputmode="decimal" step="any" required />
               </div>
               <div class="field">
                 <label for="arrQnh">QNH (hPa)</label>
-                <input id="arrQnh" type="number" inputmode="decimal" value="1013" step="any" min="1" required />
+                <input id="arrQnh" type="number" inputmode="decimal" step="any" min="1" required />
               </div>
             </div>
-            <div class="derived">
+            <div class="derived" hidden>
               <div class="field">
                 <label for="arrPa">Pressure alt. (ft)</label>
                 <input id="arrPa" type="number" readonly />
@@ -357,8 +369,13 @@
           <button class="calculate" id="landingCalcBtn">Calculate landing <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
         </div>
         <div class="output">
+          <div class="pending" role="status">
+            <svg viewBox="0 0 112 72" aria-hidden="true"><path d="M5 65H107M16 58V8M17 30h41l17 13h29M40 58V30M75 58V43"/><path d="M40 58V30H58L75 43H104" stroke="var(--accent)" stroke-width="3"/></svg>
+            <h3>Awaiting calculation</h3>
+            <p>Enter runway and conditions, then tap Calculate to see distances and AFM traces.</p>
+          </div>
           <div class="invalid" hidden>Check the highlighted fields before calculating.</div>
-          <div class="results">
+          <div class="results" hidden>
             <div class="result-head"><h3>Landing results</h3><span class="runway-name"></span></div>
             <div class="metrics" aria-live="polite"></div>
             <div class="diagram" aria-hidden="true">
@@ -367,6 +384,11 @@
             </div>
             <div class="checkline"></div>
             <div class="figures"></div>
+            <div class="isa-note" hidden></div>
+            <button class="trace-open" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18M7 17V9h6l4 5h4"/></svg>
+              AFM charts · Run &amp; distance
+            </button>
             <div class="wind">
               <svg viewBox="0 0 100 100" aria-hidden="true">
                 <circle cx="50" cy="50" r="47"/><circle cx="50" cy="50" r="42" stroke-width="5" stroke-dasharray="1 10"/>
@@ -421,7 +443,7 @@
               <div class="res-card phase-result">
                 <div class="res-title">AFM Landing (wind-adjusted)</div>
                 <div class="res-main">
-                  LDR (AFM): <strong><span id="ldgDist"></span> m</strong>
+                  Landing run: <strong><span id="ldgRun"></span> m</strong> · LDR (AFM): <strong><span id="ldgDist"></span> m</strong>
                 </div>
                 <div class="res-sub">
                   AFM base: flaps LDG, -3° approach, 630&nbsp;kg, dry paved runway. Surface condition changes the ground roll; total landing distance is adjusted accordingly. Wind correction uses the OM-C wind component.
@@ -805,6 +827,26 @@
 
     <footer>Unofficial planning tool · Verify against the AFM, OM-C, NOTAMs and current weather. Check M&amp;B separately in AviBrief.</footer>
   </main>
-  <script src="./js/app.js?v=3" defer></script>
+  <dialog id="traceViewer" aria-labelledby="traceTitle">
+    <div class="trace-tools">
+      <h2 id="traceTitle">AFM charts</h2>
+      <button id="tracePrint" type="button">Print / PDF</button>
+      <button id="traceClose" type="button">Done</button>
+    </div>
+    <div class="trace-mode">
+      <label for="traceMode">Trace inputs</label>
+      <select id="traceMode">
+        <option value="app">App · Table OAT and OM-C wind</option>
+        <option value="school">Paper · Actual OAT and OM-C wind</option>
+        <option value="paper">Paper · Actual OAT and full component</option>
+      </select>
+      <button id="traceZoom" type="button" aria-pressed="false">Zoom</button>
+    </div>
+    <p class="trace-help">Approximate redraws · Elixir 630 kg, hard level runway, standard landing. Check against AFM Ed.01 Rev.04 before use.</p>
+    <div id="traceSheets"></div>
+    <p class="trace-help">Print at 100% on A4. Check the 50 mm line against a ruler. Screen size varies with zoom.</p>
+  </dialog>
+  <script src="./js/charts.js?v=1" defer></script>
+  <script src="./js/app.js?v=4" defer></script>
 </body>
 </html>
