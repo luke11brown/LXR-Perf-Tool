@@ -27,7 +27,13 @@ The graphic uses the app's table temperature and OM-C wind. These are estimates,
 and can differ from the paper trace with actual OAT and full wind. Dashed lines
 show the OM-C requirements, which still govern the margin. The TORR bar shows
 the TORA check even though its requirement is derived from AFM TODR.
-Landing shows both dry and wet distances.
+The landing graphic shows a shared AFM landing distance once when dry and wet
+values match. When surface factors differ, the table also shows both AFM
+distances and the runway illustrates the selected condition. Vacates are
+marked above the centreline. Dashed OM-C markers below it correspond to
+the dry (sand) and wet (blue) columns. Each shows the required landing
+distance and remaining LDA, with shortfalls in red. The highlighted column
+drives the active check and the report.
 Only a departure start with declared distances in the selected direction can
 be selected. Required distances round up to whole metres
 and margins round down. Checks use unrounded values.

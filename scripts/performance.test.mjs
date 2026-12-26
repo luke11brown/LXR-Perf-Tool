@@ -111,17 +111,45 @@ test("taxiway positions reflect both runway directions and the landing threshold
 test("the graphic keeps the full runway and shows a wet shortfall independently", () => {
   const diagram = app.runwayDiagram(null, {
     arrival: true, length: 850, start: 0, threshold: 0, roll: 215, distance: 560,
-    rows: [["Dry LD", 560, 800], ["Wet LD", 560, 920]],
+    rows: [["Dry", 560, 800], ["Wet", 560, 920]],
   }, 800, 850);
   assert.match(diagram, /850 m/);
-  assert.match(diagram, /Dry LD/);
-  assert.match(diagram, /Wet LD/);
+  assert.match(diagram, /AFM 50 ft · Dry &amp; wet/);
+  assert.doesNotMatch(diagram, /distance-row|>AFM LD</);
+  assert.match(diagram, /var\(--dry\).*aria-current="true"><span>Dry/);
+  assert.match(diagram, /var\(--wet\).*<span>Wet/);
+  assert.match(diagram, /class="current">\+50 m/);
+  assert.match(diagram, /over">−70 m/);
   assert.match(diagram, /920 m<\/b> ×/);
   assert.doesNotMatch(diagram, /NaN|undefined/);
   assert.equal(diagram.match(/class="pin factored/g).length, 2);
   assert.match(diagram, /class="pin roll"[^>]+215 m/);
   assert.match(diagram, /class="pin primary"[^>]+560 m/);
   assert.equal(diagram.match(/class="pin primary"/g).length, 1);
+});
+
+test("wet landing keeps the shared LD and uses the wet check from the displaced threshold", () => {
+  const diagram = app.runwayDiagram(null, {
+    arrival: true, length: 1000, start: 150, threshold: 150, roll: 215, distance: 560,
+    rows: [["Dry", 560, 800], ["Wet", 560, 920]],
+  }, 920, 850);
+  assert.match(diagram, /Displaced threshold · 150 m/);
+  assert.match(diagram, /class="pin primary" style="left:66\.35/);
+  assert.match(diagram, /pin factored active-limit" style="left:100%/);
+  assert.match(diagram, /aria-current="true"><span>Wet/);
+  assert.match(diagram, /class="current over">−70 m/);
+  assert.match(diagram, /data-ratio="100" data-afm-ratio="65\.88/);
+});
+
+test("different landing surface factors retain both distances with the selected LD on the runway", () => {
+  const diagram = app.runwayDiagram(null, {
+    arrival: true, length: 1500, start: 0, threshold: 0, roll: 360, distance: 710,
+    rows: [["Dry", 620, 620 / 0.7], ["Wet", 710, 710 * 1.15 / 0.7]],
+  }, 710 * 1.15 / 0.7, 1500);
+  assert.match(diagram, /AFM 50 ft · Wet/);
+  assert.match(diagram, /class="pin primary"[^>]+710 m/);
+  assert.match(diagram, />AFM LD<.*620 m.*710 m/);
+  assert.match(diagram, /class="current">\+333 m/);
 });
 
 test("OM-C C-5 standard takeoff places 1.25 × TODR on TORR at the intersection start", () => {

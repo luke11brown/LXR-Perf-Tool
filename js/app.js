@@ -436,6 +436,26 @@
       return { declaredStopwayOrClearway, reqTora125, reqTora100, reqToda115, reqAsda130, rows, checks };
     }
 
+    function signedMargin(margin) {
+      return (margin < 0 ? "−" : "+") + Math.abs(margin);
+    }
+
+    function landingComparison(lanes, shared) {
+      const row = (label, cell, flagShortfall = true) => `<tr><th scope="row">${label}</th>${lanes.map(lane =>
+        `<td class="${lane.active ? "current" : ""}${flagShortfall && lane.over ? " over" : ""}">${cell(lane)}</td>`
+      ).join("")}</tr>`;
+      return `<table class="landing-comparison" aria-label="Landing distances and margins against LDA">
+        <thead><tr><th scope="col">Condition</th>${lanes.map(({ label, tone, active }) =>
+          `<th scope="col" style="--tone:${tone}"${active ? ' class="current" aria-current="true"' : ""}><span>${label}</span></th>`
+        ).join("")}</tr></thead>
+        <tbody>
+          ${shared ? "" : row("AFM LD", ({ afm }) => Math.ceil(afm) + " m", false)}
+          ${row("OM-C LDR", ({ omc, over, tone }) => `<b style="--tone:${tone}">${Math.ceil(omc)} m</b>${over ? " ×" : ""}`)}
+          ${row("Margin", ({ limit, omc }) => signedMargin(Math.floor(limit - omc)) + " m")}
+        </tbody>
+      </table>`;
+    }
+
     function runwayDiagram(runway, { length, start, threshold, arrival = false, rows, selected, roll, distance }, required, available) {
       const parts = runwayDesignatorParts(runway);
       const near = parts ? String(parts.number).padStart(2, "0") + parts.suffix : "";
@@ -452,10 +472,12 @@
         label, afm, omc, key, limit,
         active: omc === required && limit === available,
         over: omc > limit,
-        tone: ["#5be6bc", "#84bdff", "#d3abff"][index],
+        tone: arrival ? ["var(--dry)", "var(--wet)"][index] : ["#5be6bc", "#84bdff", "#d3abff"][index],
       }));
-      const bars = lanes.map(({ label, afm, omc, key, limit, active, over, tone }) => {
-        return `<div class="distance-row${active ? " current" : ""}${over ? " over" : ""}" data-check="${key || (arrival ? "LDA" : omc !== null ? "TORA" : "")}" style="--tone:${tone}">
+      const shared = arrival && lanes[0].afm === lanes[1].afm;
+      const landingLabel = arrival ? (shared ? "Dry &amp; wet" : lanes.find(lane => lane.active).label) : "";
+      const bars = arrival ? landingComparison(lanes, shared) : lanes.map(({ label, afm, omc, key, limit, active, over, tone }) => {
+        return `<div class="distance-row${active ? " current" : ""}${over ? " over" : ""}" data-check="${key || (omc !== null ? "TORA" : "")}" style="--tone:${tone}">
           <div class="lane"><div class="lane-base" style="left:${pct(start)};width:${pct(limit)}">
             <i style="width:${100 * (afm || 0) / limit}%"></i>
             ${omc !== null && omc !== afm ? `<b style="left:${100 * (afm || 0) / limit}%;width:${100 * (omc - (afm || 0)) / limit}%"></b>` : ""}
@@ -472,9 +494,9 @@
       const span = length - offset;
       // The pavement shows the AFM run and 50 ft distance. Keep factored
       // checks separate, even when ASDA is the limiting declared distance.
-      const pins = lanes.map(({ omc, active, tone, over }) => {
-        if (omc === null || omc === roll || omc === distance) return "";
-        return `<div class="pin factored${active ? " active-limit" : ""}" style="left:${pct(start + omc)};color:${over ? "var(--bad)" : tone}"></div>`;
+      const pins = lanes.map(({ label, omc, active, tone, over }) => {
+        if (omc === null || (!arrival && (omc === roll || omc === distance))) return "";
+        return `<div class="pin factored${active ? " active-limit" : ""}" style="left:${pct(start + omc)};color:${over ? "var(--bad)" : tone}" title="${label} · OM-C ${Math.ceil(omc)} m"></div>`;
       }).join("");
       const ratio = value => Math.min(100, value / available * 100);
       return `<div class="runway-track${exits ? " has-taxiways" : ""}" data-ratio="${ratio(required)}" data-afm-ratio="${ratio(distance)}">
@@ -492,7 +514,7 @@
         <span>0 m</span><span>${Math.floor(span / 2)} m</span><span>${Math.floor(span)} m</span>
       </div>
       ${threshold ? `<div class="threshold-note">Displaced threshold · ${Math.round(threshold)} m</div>` : ""}
-      <div class="runway-key"><span>AFM run</span><span>AFM 50 ft</span><span>OM-C</span><small>OM-C wind applied</small></div>
+      <div class="runway-key"><span>AFM run</span><span>AFM 50 ft${arrival ? " · " + landingLabel : ""}</span>${arrival ? "" : "<span>OM-C</span>"}<small>OM-C wind applied</small></div>
       ${bars}`;
     }
 
@@ -603,7 +625,7 @@
       find(".source").textContent = (linked ? "Using takeoff conditions. " : "") + source;
       find(".wx-actions").hidden = linked;
       find(".wx-actions").querySelectorAll("button:not(.paste)").forEach(btn => btn.hidden = !station);
-      if (!ready) return false;
+      if (!ready) return null;
 
       const { pa, dev: isaDev, actualPa } = air;
       const reference = actualPa < 0;
@@ -629,11 +651,12 @@
       const label = runway?.label || "Manual runway";
       find(".runway-name").textContent = label + (start ? " / " + start.label : "");
       find(".results").classList.toggle("limited", limited);
-      find(".metrics").innerHTML = [
+      const metrics = [
         ["OM-C required", Math.ceil(required)],
         [key + " available", Math.floor(available)],
-        [limited ? "Shortfall" : "Margin", (limited ? "−" : "+") + Math.abs(margin)],
-      ].map(([name, value]) => `<div>${name}<strong>${value} <small>m</small></strong></div>`).join("");
+        [limited ? "Shortfall" : "Margin", signedMargin(margin)],
+      ];
+      if (!arrival) find(".metrics").innerHTML = metrics.map(([name, value]) => `<div>${name}<strong>${value} <small>m</small></strong></div>`).join("");
       if (!blocked) {
         find(".diagram").innerHTML = runwayDiagram(runway, diagram, required, available);
       }
@@ -649,7 +672,7 @@
       const angle = Number(direction) - heading;
       find(".vector").style.display = speed && Number.isFinite(angle) ? "" : "none";
       find(".vector").setAttribute("transform", `rotate(${Number.isFinite(angle) ? angle : 0} 50 50)`);
-      return !blocked;
+      return blocked ? null : metrics;
     }
 
     function setWindWarning(el, warnings) {
@@ -2097,7 +2120,7 @@
         landingLimiterStrip.classList.remove("ok");
       }
 
-      const takeoffReady = renderPhase("tab-takeoff", {
+      const takeoffMetrics = renderPhase("tab-takeoff", {
         component: headwind, base: baseTO,
         diagram: {
           length: fullTora, threshold: Math.max(0, fullTora - depRunwayLda),
@@ -2111,26 +2134,26 @@
       });
       const arrivalRunway = getArrivalRunwayForVisuals();
       const length = Math.max(runwayLda, arrivalUsesDepartureRunway ? fullTora : Number(arrivalRunway?.tora) || 0);
-      const landingReady = renderPhase("tab-landing", {
+      const landingMetrics = renderPhase("tab-landing", {
         component: arrHeadwind, base: baseLDG,
         runway: arrivalRunway,
         diagram: {
           roll: usingWet ? ldgRunWet : ldgRunDry, distance: activeLdgDist,
           arrival: true, wet: usingWet, length, threshold: length - runwayLda, start: length - runwayLda,
           rows: [
-            ["Dry LD", ldgDistDry, reqLdaDry],
-            ["Wet LD", ldgDistWet, reqLdaWet],
+            ["Dry", ldgDistDry, reqLdaDry],
+            ["Wet", ldgDistWet, reqLdaWet],
           ],
         },
         checks: [["LDA", runwayLda, activeReqLdaVal]],
         figures: [
           ["Run · AFM", Math.ceil(usingWet ? ldgRunWet : ldgRunDry)],
-          [usingWet ? "Wet LD · AFM" : "Dry LD · AFM", Math.ceil(activeLdgDist)],
-          [usingWet ? "Dry LD · AFM" : "Wet LD · AFM", Math.ceil(usingWet ? ldgDistDry : ldgDistWet)],
+          ["LD · AFM", Math.ceil(activeLdgDist)],
+          ["LDA", Math.floor(runwayLda)],
         ],
         direction: arrWindDirRaw, heading: arrHeading, speed: arrWindSpd, warnings: arrWindWarnings, air: arrAir,
       });
-      const invalid = !takeoffReady || !landingReady;
+      const invalid = !takeoffMetrics || !landingMetrics;
       document.getElementById("exportPdfBtn").disabled = invalid;
       document.querySelector("#tab-summary .card").hidden = invalid;
       document.querySelector("#tab-summary .section-title").textContent = invalid
@@ -2238,6 +2261,7 @@
         document.getElementById("mtMassZF").closest("tr")?.classList.toggle("bad-value", !zeroFuelPoint.ok);
 
       }
+      return { "tab-takeoff": takeoffMetrics, "tab-landing": landingMetrics };
     }
 
 
@@ -2312,7 +2336,7 @@
     }
 
     function exportReportToPdf() {
-      calculateAll();
+      const phaseMetrics = calculateAll();
       if (document.getElementById("exportPdfBtn").disabled) return;
       const reportWindow = window.open("", "_blank");
       try {
@@ -2423,8 +2447,8 @@
       function printMargins(id, name) {
         const panel = document.getElementById(id);
         const results = panel.querySelector(".results");
-        const metrics = [...panel.querySelectorAll(".metrics > div")].map(cell =>
-          `<div>${escHtml(cell.firstChild.textContent)}<b>${escHtml(cell.querySelector("strong").textContent)}</b></div>`
+        const metrics = phaseMetrics[id].map(([label, value]) =>
+          `<div>${escHtml(label)}<b>${value} m</b></div>`
         ).join("");
         const warning = panel.querySelector(".inline-warning").textContent;
         const condition = panel.querySelector(".source").textContent;

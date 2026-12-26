@@ -899,7 +899,7 @@ input[type=number]::-webkit-inner-spin-button { appearance: none; }
 .runway-key span { display:flex; gap:6px; align-items:center; }
 .runway-key span::before { content:""; width:19px; border-top:3px solid #5be6bc; }
 .runway-key span:nth-child(2)::before { border-color:#97d1ff; }
-.runway-key span:last-of-type::before { border-top:2px dashed; }
+.runway-key span:nth-child(3)::before { border-top:2px dashed; }
 .distance-row { margin-top: 13px; color:var(--tone); }
 .distance-row.over .lane b, .distance-row.over .omc, .distance-row.over .omc b { color:var(--bad); }
 .lane, .lane-base { height: 5px; position: relative; }
@@ -931,6 +931,38 @@ input[type=number]::-webkit-inner-spin-button { appearance: none; }
 .metrics strong { font-size: 22px; }
 .figures > div:first-child b { color:#5be6bc; }
 .figures > div:nth-child(2) b { color:#97d1ff; }
+/* Landing uses a single AFM trace. Dashed condition markers occupy
+   the lower half so they stay distinct from vacates at the same point. */
+#tab-landing { --dry: #f4ce99; --wet: #77baff; }
+#tab-landing .used { background: #485957; }
+#tab-landing .figures > div:nth-child(2) b, #tab-landing .pin.primary { color: var(--text); }
+#tab-landing .runway-key span:nth-child(2)::before { border-top: 3px solid var(--text); }
+#tab-landing .taxiway { bottom: 50%; }
+#tab-landing .pin.factored { top: 54%; opacity: 1; }
+#tab-landing .pin.factored::after {
+  content: ""; position: absolute; bottom: 0; left: -5px; width: 8px; height: 3px; background: currentColor;
+}
+.landing-comparison {
+  margin-top: 13px; width: 100%; table-layout: fixed; border-spacing: 0;
+  font-variant-numeric: tabular-nums; font-size: 15px; text-align: center;
+}
+.landing-comparison :is(th, td) { padding: 5px 2px; }
+.landing-comparison th:first-child { text-align: left; color: var(--muted); font-size: 13px; font-weight: 500; }
+.landing-comparison thead th { border-bottom: 1px solid var(--border); color: var(--tone); }
+.landing-comparison th span { display: inline-flex; align-items: center; gap: 7px; }
+.landing-comparison th span::before { content: ""; width: 19px; border-top: 3px dashed; }
+.landing-comparison .current { background: #ffffff0a; }
+.landing-comparison th.current { border-color: currentColor; }
+.landing-comparison th.current::before { content: "▸"; margin-right: 6px; vertical-align: middle; }
+.landing-comparison b { color: var(--tone); font-size: 18px; }
+.landing-comparison tbody tr:last-child td.current:not(.over) { color: var(--margin); }
+.landing-comparison tbody tr td.over, .landing-comparison td.over b { color: var(--bad); }
+#tab-landing .checkline { margin-top: 12px; }
+@container (max-width: 350px) {
+  .landing-comparison { font-size: 14px; }
+  .landing-comparison b { font-size: 15px; }
+  .landing-comparison th span::before { width: 13px; }
+}
 .wind { gap: 19px; margin-block: 21px; font-size: 14px; color: var(--muted); line-height: 1.5; }
 .wind h4 { font-size: 16px; color: white; margin-bottom: 4px; }
 .wind svg { width: 86px; flex-shrink: 0; color: #ced9e6; fill: #181c22; stroke: #626b76; }
