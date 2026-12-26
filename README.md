@@ -85,12 +85,16 @@ After a calculation, open **AFM charts · Run & distance**. The redraws follow
 pp. 5-4, 5-5, 5-10 and 5-11. The trace runs from OAT to the pressure-altitude
 line, across to zero wind, along the wind correction, then to the metre scale.
 
+- **AFM paper · Actual OAT + full component** opens by default for both
+  phases. It reads the bounding altitude lines at constant actual OAT,
+  interpolates by altitude and uses the full runway wind component.
+- **Paper · Actual OAT and OM-C wind** uses the same temperature method with
+  the school’s wind factors.
 - **App** uses the table calculation, ISA floor and OM-C wind.
-- **Paper · Actual OAT and OM-C wind** reads the bounding altitude lines at
-  constant actual OAT, then interpolates by altitude.
-- **Paper · Actual OAT and full component** does the same with unweighted wind
-  to compare against the AFM illustrations. Neither Paper view changes the
-  runway check. All graphs show hard-runway distances before OM-C multipliers.
+
+Print / PDF follows the selected trace. Changing the trace leaves the runway
+check unchanged. All graphs show hard-runway distances before OM-C distance
+multipliers.
 
 The lines use the tabulated anchors and approximate endpoints digitised from
 the Rev.04 figures. The graphs use separate wind factors for each metric.

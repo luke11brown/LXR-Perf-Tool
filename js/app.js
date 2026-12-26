@@ -587,7 +587,7 @@
       const below = isaDev < 0 && !blocked;
       find(".isa-note").hidden = !below;
       find(".isa-note").textContent = below
-        ? `Below ISA. The app uses the ISA column (${round(isaAt(pa), 1)}°C) with no cold credit. Select actual OAT in AFM charts to compare.` : "";
+        ? `Below ISA. The app uses the ISA column (${round(isaAt(pa), 1)}°C) with no cold credit. The AFM paper trace uses actual OAT and the full wind component.` : "";
 
       const [key, available, required] = checks.reduce((a, b) => a[1] - a[2] <= b[1] - b[2] ? a : b);
       const margin = Math.floor(available - required);

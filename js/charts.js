@@ -171,7 +171,7 @@ function showTraceViewer(inputs) {
     const basis = full ? "Full component" : "OM-C component";
     const windText = Math.abs(wind).toFixed(1) + " kt " + (wind < 0 ? "tailwind" : "headwind");
     const label = `${escHtml(inputs.label)} · ${Math.round(inputs.pa)} ft PA · OAT ${round(isaAt(inputs.pa) + inputs.dev, 1)}°C · ${basis} ${windText}`;
-    const note = full ? "Paper comparison only. No OM-C factors."
+    const note = full ? "AFM paper trace. Full wind component, before OM-C factors."
       : mode.value === "school" ? "Actual OAT. Before OM-C runway factors."
       : inputs.dev < 0 ? "Below ISA. App trace starts at ISA, with no cold credit." : "Before OM-C runway factors.";
     sheets.innerHTML = ["run", "distance"].map(metric => {
@@ -190,7 +190,7 @@ function showTraceViewer(inputs) {
       </section>`;
     }).join("");
   }
-  mode.value = "app";
+  mode.value = "paper";
   mode.onchange = refresh;
   sheets.classList.remove("zoomed");
   zoom.setAttribute("aria-pressed", "false");

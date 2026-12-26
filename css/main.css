@@ -1021,7 +1021,8 @@ body:has(#traceViewer[open]) { overflow: hidden; }
   .pending svg { display:none; }
   .trace-tools, .trace-mode { padding: 9px; }
   .trace-tools h2 { font-size: 16px; }
-  .trace-mode label { width: 100%; }
+  .trace-mode label { margin-right: auto; }
+  .trace-mode select { order: 1; flex-basis: 100%; }
   #traceSheets { padding-inline: 6px; }
   .trace-sheet { padding: 9px; }
 }
