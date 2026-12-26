@@ -3,38 +3,585 @@
 
 <head>
   <meta charset="UTF-8" />
-  <title>Elixir W&B & Performance (Unofficial)</title>
+  <title>Elixir Performance (Unofficial)</title>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#0b0f14" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script async src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
-  <link rel="stylesheet" href="./css/main.css" />
+  <link rel="stylesheet" href="./css/main.css?v=2" />
 </head>
 
 <body>
+
   <header>
-    <div class="brand-lockup">
-      <img class="brand-mark" src="./favicon.svg" alt="" width="56" height="56" />
-      <h1>Elixir W&amp;B + Performance</h1>
+    <div class="topbar">
+      <h1><svg viewBox="0 0 45 32" aria-hidden="true"><path fill="#329aff" d="M0 6L45 0 31 9H6zM8 13h22l-7 6H13zM15 22h11l-6 7z"/></svg>Elixir</h1>
+      <nav class="tab-nav" aria-label="App sections">
+        <button class="tab-button active" aria-pressed="true" data-tab-target="tab-takeoff"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 21h20M3 11l3 3 15-6c2-1 1-4-2-3l-6 2-6-4-2 1 4 5-4 2-3-2z"/></svg>Takeoff</button>
+        <button class="tab-button" aria-pressed="false" data-tab-target="tab-landing"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 21h20M2 7l1 6 16 4c3 1 4-2 1-3l-6-2-4-8-2-1 1 8-4-1-2-4z"/></svg>Landing</button>
+        <button class="tab-button" aria-pressed="false" data-tab-target="tab-weather"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11a5 5 0 1 1 9-4M10 1v1M2 6h1M4 2l1 1M5 20a4 4 0 0 1 0-8 6 6 0 0 1 11.5-1A4.5 4.5 0 1 1 18 20Z"/></svg>Weather</button>
+        <button class="tab-button" aria-pressed="false" data-tab-target="tab-summary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5zM9 8h6M9 12h6M9 16h3"/></svg>Summary</button>
+        <button class="tab-button" aria-pressed="false" data-tab-target="tab-load"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v17M6 21h12M3 6h18M5 6l-4 9h8zM19 6l-4 9h8z"/></svg>M&amp;B</button>
+      </nav>
+      <div class="page-title"></div>
+      <button id="exportPdfBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10H3v11h18V10h-2M12 15V2m-5 5 5-5 5 5"/></svg>Export PDF</button>
     </div>
-    <p>Unofficial helper based on AFM + OM-C factors. <strong>The AFM and OM-C are always the
-        authority.</strong></p>
   </header>
-
   <main>
-    <nav class="tab-nav" aria-label="App sections">
-      <button class="tab-button active" type="button" data-tab-target="tab-load">Load</button>
-      <button class="tab-button" type="button" data-tab-target="tab-performance">Performance</button>
-      <button class="tab-button" type="button" data-tab-target="tab-weather">Weather</button>
-      <button class="tab-button" type="button" data-tab-target="tab-summary">Summary</button>
-    </nav>
 
-    <section class="section-block tab-panel active" id="tab-load">
+    <section class="section-block tab-panel flight active" id="tab-takeoff">
+      <div class="phase-heading">
+        <h2>Performance · Takeoff</h2>
+        <span>AFM 630 kg &nbsp; / &nbsp; Flaps T/O</span>
+      </div>
+      <div class="workspace">
+        <div class="entry">
+          <div class="runway-fields">
+            <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10l3 18H4zM12 6v2m0 3v2m0 3v2"/></svg>Runway</h3>
+            <div class="inputs">
+              <div class="field">
+                <label for="savedRunwaySelect">Airport / runway</label>
+                <select id="savedRunwaySelect">
+                  <option value="none" selected>Manual entry</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="surface">Condition</label>
+                <select id="surface">
+                  <option value="dry">Dry</option>
+                  <option value="wet">Wet</option>
+                </select>
+              </div>
+              <div class="runway-graphic-controls" id="depIntersectionControl">
+                <div class="field">
+
+                  <label for="depIntersectionSelect">Departure start</label>
+
+                  <select id="depIntersectionSelect">
+                    <option value="full" selected>Full length</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div class="inputs">
+              <div class="field">
+                <label for="rwHeading">Heading (°T)</label>
+                <input id="rwHeading" type="number" inputmode="decimal" value="137" step="any" min="0" max="360" required />
+              </div>
+              <div class="field">
+                <label for="fieldElev">Elevation (ft)</label>
+                <input id="fieldElev" type="number" inputmode="decimal" value="200" step="any" required />
+              </div>
+            </div>
+            <div class="inputs">
+              <div class="field">
+                <label for="runwayTora">TORA (m)</label>
+                <input id="runwayTora" type="number" inputmode="decimal" value="1330" step="any" min="1" required />
+              </div>
+              <div class="field">
+                <label for="runwayToda">TODA (m)</label>
+                <input id="runwayToda" type="number" inputmode="decimal" value="1330" step="any" min="1" required />
+              </div>
+              <div class="field">
+                <label for="runwayAsda">ASDA (m)</label>
+                <input id="runwayAsda" type="number" inputmode="decimal" value="1330" step="any" min="1" required />
+              </div>
+              <div class="field">
+                <label for="runwayLda">LDA (m)</label>
+                <input id="runwayLda" type="number" inputmode="decimal" value="1330" step="any" min="1" required />
+              </div>
+            </div>
+          </div>
+          <div class="weather-fields">
+            <div class="conditions">
+              <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8h12a3 3 0 1 0-3-3M2 12h17a3 3 0 1 1-3 3M3 16h6a3 3 0 1 1-3 3"/></svg>Conditions</h3>
+              <div class="wx-actions">
+                <button id="fetchMetarBtn">Fetch METAR</button>
+                <button id="fetchTafBtn">Fetch TAF</button>
+                <button class="paste">Paste</button>
+              </div>
+            </div>
+            <div class="source" id="depSource"></div>
+            <div class="report" role="status" id="metarStatus"></div>
+            <div class="report" role="status" id="tafStatus"></div>
+            <div class="inputs">
+              <div class="field">
+                <label for="windDir">Wind from (°T / VRB)</label>
+                <input id="windDir" type="text" inputmode="text" value="137" required pattern="([0-9]{1,3}|[vV][rR][bB])" />
+              </div>
+              <div class="field">
+                <label for="windSpd">Wind speed (kt)</label>
+                <input id="windSpd" type="number" inputmode="decimal" value="0" step="any" min="0" required />
+              </div>
+            </div>
+            <div class="inputs">
+              <div class="field">
+                <label for="oat">OAT (°C)</label>
+                <input id="oat" type="number" inputmode="decimal" value="15" step="any" required />
+              </div>
+              <div class="field">
+                <label for="qnh">QNH (hPa)</label>
+                <input id="qnh" type="number" inputmode="decimal" value="1013" step="any" min="1" required />
+              </div>
+            </div>
+            <div class="derived">
+              <div class="field">
+                <label for="pa">Pressure alt. (ft)</label>
+                <input id="pa" type="number" readonly />
+              </div>
+              <div class="field">
+                <label for="isaDev">ISA dev. (°C)</label>
+                <input id="isaDev" type="number" readonly />
+              </div>
+            </div>
+          </div>
+          <button class="calculate" id="calcBtn">Calculate takeoff <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+        </div>
+        <div class="output">
+          <div class="invalid" hidden>Check the highlighted fields before calculating.</div>
+          <div class="results">
+            <div class="result-head"><h3>Takeoff results</h3><span class="runway-name"></span></div>
+            <div class="metrics" aria-live="polite"></div>
+            <div class="diagram" aria-hidden="true">
+              <div class="strip"><i></i><b></b><span></span><em></em></div>
+              <div class="scale"></div>
+            </div>
+            <div class="checkline"></div>
+            <div class="figures"></div>
+            <div class="wind">
+              <svg viewBox="0 0 100 100" aria-hidden="true">
+                <circle cx="50" cy="50" r="47"/><circle cx="50" cy="50" r="42" stroke-width="5" stroke-dasharray="1 10"/>
+                <path fill="currentColor" stroke="none" d="M47 31q3-11 6 0l1 12 20 13v4l-20-6-2 13 7 5v3l-9-2-9 2v-3l7-5-2-13-20 6v-4l20-13z"/>
+                <path class="vector" d="M50 1v17m-6-6 6 6 6-6"/>
+              </svg>
+              <div><h4>Wind components</h4><div id="depWindComponents"></div>
+              </div>
+            </div>
+            <div class="inline-warning" id="depWindLimitWarn"></div>
+            <details class="breakdown">
+              <summary>Runway detail &amp; calculation factors</summary>
+              <div class="declared-row">
+                <span class="k">DEP RWY</span> <span class="v" id="declRwy">—</span>
+                <span class="k">TORA</span> <span class="v" id="declTora">—</span>
+                <span class="k">TODA</span> <span class="v" id="declToda">—</span>
+                <span class="k">ASDA</span> <span class="v" id="declAsda">—</span>
+                <span class="k">Surface</span> <span class="v" id="declDepSurface">—</span>
+              </div>
+
+              <div class="limiter-strip" id="takeoffLimiterStrip">
+                <strong>Departure TORR/TODR/ASDR vs TORA/TODA/ASDA:</strong> <span id="takeoffLimiterText">Awaiting calculation</span>
+              </div>
+
+              <div class="runway-wrapper">
+                <div class="runway-bar" id="takeoffRunwayBar">
+                  <div class="runway-displaced-threshold" id="depDisplacedThreshold" title="Displaced landing threshold">
+                    <span>DISPL THR</span>
+                  </div>
+                  <div class="runway-marker" id="barToRun" style="background:#38bdf8;" title="TORR - take-off run required"></div>
+                  <div class="runway-marker" id="barToDist" style="background:#a855f7;" title="TODR - take-off distance required"></div>
+                  <div class="runway-marker" id="barAsdr" style="background:#f97316;" title="ASDR - accelerate-stop distance required"></div>
+                  <div class="runway-tick tick-intersection" id="tickDepIntersection" title="Selected departure start">
+                    <span class="tick-label" title="Selected departure start">START</span>
+                  </div>
+                  <div class="runway-tick tick-declared" id="tickTakeoffEnd" title="TORA - take-off run available">
+                    <span class="tick-label" title="TORA - take-off run available">TORA</span>
+                  </div>
+                  <div class="runway-tick tick-toda" id="tickTodaEnd" title="Declared TODA end">
+                    <span class="tick-label" title="TODA - take-off distance available">TODA</span>
+                  </div>
+                  <div class="runway-tick tick-asda" id="tickAsdaEnd" title="ASDA - accelerate-stop distance available">
+                    <span class="tick-label" title="ASDA - accelerate-stop distance available">ASDA</span>
+                  </div>
+                  <div class="runway-tick tick-tora" id="tickReqTora125" title="Required take-off runway check">
+                    <span class="tick-label" title="Required take-off runway check">TORR (OM-C)</span>
+                  </div>
+                </div>
+                <div class="runway-legend">
+                  <abbr title="TORR - take-off run required by AFM"><span class="leg-swatch sw-to-run"></span>TORR (AFM)</abbr>
+                  <abbr title="TODR - take-off distance required by AFM"><span class="leg-swatch sw-to-dist"></span>TODR (AFM)</abbr>
+                  <abbr id="legendAsdr" title="ASDR - accelerate-stop distance required" style="display:none;"><span class="leg-swatch sw-asdr"></span>ASDR</abbr>
+                  <abbr id="legendTora" title="TORA - take-off run available"><span class="leg-swatch leg-line leg-declared"></span>TORA</abbr>
+                  <abbr id="legendToda" title="TODA - take-off distance available" style="display:none;"><span class="leg-swatch leg-line leg-toda"></span>TODA</abbr>
+                  <abbr id="legendAsda" title="ASDA - accelerate-stop distance available" style="display:none;"><span class="leg-swatch leg-line leg-asda"></span>ASDA</abbr>
+                  <abbr id="legendToraReq" title="Balanced field: take-off run required by OM-C"><span class="leg-swatch leg-line leg-required"></span>TORR (OM-C)</abbr>
+                  <abbr id="legendDepDisplacedThreshold" title="Displaced landing threshold" style="display:none;"><span class="leg-swatch leg-displaced"></span>DISPL THR</abbr>
+                  <abbr id="legendDepIntersection" title="Selected departure start" style="display:none;"><span class="leg-swatch leg-line leg-intersection"></span>START</abbr>
+                </div>
+              </div>
+
+              <div class="res-card phase-result">
+                <div class="res-title">AFM Take-off (wind-adjusted)</div>
+                <div class="res-main">
+                  TORR: <strong><span id="toRun"></span> m</strong>,
+                  TODR: <strong><span id="toDist"></span> m</strong>
+                </div>
+                <div class="res-sub">
+                  AFM base: flaps T/O, 630&nbsp;kg, level paved runway. Surface factor changes the ground run; the 50&nbsp;ft distance is adjusted by preserving the airborne segment. Wind correction uses the OM-C wind component.
+                </div>
+              </div>
+
+              <div class="res-card phase-result">
+                <div class="res-title">OM-C – Take-off factors</div>
+                <div class="res-main">
+                  <div id="takeoffNoStopwayBlock">
+                    <div>Balanced field:</div>
+                    <div>TORR (OM-C): <strong><span id="reqTora125"></span> m</strong></div>
+                    <div><span class="muted">1.25 × AFM TODR</span></div>
+                    <div>Status: <span id="reqTora125Status"></span></div>
+                  </div>
+
+                  <div id="takeoffStopwayBlock">
+                    <div>Non-balanced field, all applicable declared-distance checks must pass:</div>
+                    <div>- TORA ≥ TORR (<span id="reqToraRun"></span> m)</div>
+                    <div>- TODA ≥ TODR, 1.15 × AFM TODR (<span id="reqToda115"></span> m)</div>
+                    <div>- ASDA ≥ ASDR, 1.3 × TORR (<span id="reqAsda130"></span> m)</div>
+                    <div>Status: <span id="reqStopwayStatus"></span></div>
+                  </div>
+                </div>
+                <div class="res-sub" id="takeoffTrainingNote">
+                  Use the 1.25 × AFM TODR TORA check for balanced field. For non-balanced field, use the declared-distance method.
+                </div>
+              </div>
+
+              <div class="row">
+                <div>Rate of climb (max continuous, 76&nbsp;kt):</div>
+                <div>Vz ≈ <strong><span id="roc"></span> ft/min</strong></div>
+              </div>
+
+              <p>Wind correction uses 50% of headwind or 150% of tailwind. VRB counts as full tailwind. Crosswind is not assessed for VRB.</p>
+            </details>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-block tab-panel flight" id="tab-landing">
+      <div class="phase-heading">
+        <h2>Performance · Landing</h2>
+        <span>AFM 630 kg &nbsp; / &nbsp; Flaps LDG</span>
+      </div>
+      <div class="workspace">
+        <div class="entry">
+          <div class="runway-fields">
+            <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10l3 18H4zM12 6v2m0 3v2m0 3v2"/></svg>Runway</h3>
+            <div class="inputs">
+              <div class="field">
+                <label for="arrivalRunwaySelect">Airport / runway</label>
+                <select id="arrivalRunwaySelect">
+                  <option value="none" selected>Same as takeoff</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="arrSurface">Condition</label>
+                <select id="arrSurface">
+                  <option value="dry">Dry</option>
+                  <option value="wet">Wet</option>
+                </select>
+              </div>
+              <div class="runway-graphic-controls" id="arrVacateControl">
+                <div class="field">
+
+                  <label for="arrVacateSelect">Vacate (detail)</label>
+
+                  <select id="arrVacateSelect">
+                    <option value="none" selected>None</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div class="inputs">
+              <div class="field">
+                <label for="arrHeading">Heading (°T)</label>
+                <input id="arrHeading" type="number" inputmode="decimal" value="137" step="any" min="0" max="360" required />
+              </div>
+              <div class="field">
+                <label for="arrFieldElev">Elevation (ft)</label>
+                <input id="arrFieldElev" type="number" inputmode="decimal" value="200" step="any" required />
+              </div>
+              <div class="field">
+                <label for="arrLda">LDA (m)</label>
+                <input id="arrLda" type="number" inputmode="decimal" value="1330" step="any" min="1" required />
+              </div>
+            </div>
+
+          </div>
+          <div class="weather-fields">
+            <div class="conditions">
+              <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8h12a3 3 0 1 0-3-3M2 12h17a3 3 0 1 1-3 3M3 16h6a3 3 0 1 1-3 3"/></svg>Conditions</h3>
+              <div class="wx-actions">
+                <button id="fetchArrivalMetarBtn">Fetch METAR</button>
+                <button id="fetchArrivalTafBtn">Fetch TAF</button>
+                <button class="paste">Paste</button>
+              </div>
+            </div>
+            <div class="source" id="arrSource"></div>
+            <div class="report" role="status" id="arrivalMetarStatus"></div>
+            <div class="report" role="status" id="arrivalTafStatus"></div>
+            <div class="inputs">
+              <div class="field">
+                <label for="arrWindDir">Wind from (°T / VRB)</label>
+                <input id="arrWindDir" type="text" inputmode="text" value="137" required pattern="([0-9]{1,3}|[vV][rR][bB])" />
+              </div>
+              <div class="field">
+                <label for="arrWindSpd">Wind speed (kt)</label>
+                <input id="arrWindSpd" type="number" inputmode="decimal" value="0" step="any" min="0" required />
+              </div>
+            </div>
+            <div class="inputs">
+              <div class="field">
+                <label for="arrOat">OAT (°C)</label>
+                <input id="arrOat" type="number" inputmode="decimal" value="15" step="any" required />
+              </div>
+              <div class="field">
+                <label for="arrQnh">QNH (hPa)</label>
+                <input id="arrQnh" type="number" inputmode="decimal" value="1013" step="any" min="1" required />
+              </div>
+            </div>
+            <div class="derived">
+              <div class="field">
+                <label for="arrPa">Pressure alt. (ft)</label>
+                <input id="arrPa" type="number" readonly />
+              </div>
+              <div class="field">
+                <label for="arrIsaDev">ISA dev. (°C)</label>
+                <input id="arrIsaDev" type="number" readonly />
+              </div>
+            </div>
+          </div>
+          <button class="calculate" id="landingCalcBtn">Calculate landing <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+        </div>
+        <div class="output">
+          <div class="invalid" hidden>Check the highlighted fields before calculating.</div>
+          <div class="results">
+            <div class="result-head"><h3>Landing results</h3><span class="runway-name"></span></div>
+            <div class="metrics" aria-live="polite"></div>
+            <div class="diagram" aria-hidden="true">
+              <div class="strip"><i></i><b></b><span></span><em></em></div>
+              <div class="scale"></div>
+            </div>
+            <div class="checkline"></div>
+            <div class="figures"></div>
+            <div class="wind">
+              <svg viewBox="0 0 100 100" aria-hidden="true">
+                <circle cx="50" cy="50" r="47"/><circle cx="50" cy="50" r="42" stroke-width="5" stroke-dasharray="1 10"/>
+                <path fill="currentColor" stroke="none" d="M47 31q3-11 6 0l1 12 20 13v4l-20-6-2 13 7 5v3l-9-2-9 2v-3l7-5-2-13-20 6v-4l20-13z"/>
+                <path class="vector" d="M50 1v17m-6-6 6 6 6-6"/>
+              </svg>
+              <div><h4>Wind components</h4><div id="arrWindComponents"></div>
+              </div>
+            </div>
+            <div class="inline-warning" id="arrWindLimitWarn"></div>
+            <details class="breakdown">
+              <summary>Runway detail &amp; calculation factors</summary>
+              <div class="declared-row runway-section-row">
+                <span class="k">ARR RWY</span> <span class="v" id="declArrRwy">—</span>
+                <span class="k">LDA</span> <span class="v" id="declLda">—</span>
+                <span class="k">Surface</span> <span class="v" id="declArrSurface">—</span>
+              </div>
+
+              <div class="limiter-strip" id="landingLimiterStrip">
+                <strong>Arrival:</strong> <span id="landingLimiterText">Awaiting calculation</span>
+              </div>
+
+              <div class="runway-wrapper">
+                <div class="runway-bar" id="landingRunwayBar">
+                  <div class="runway-displaced-threshold" id="arrDisplacedThreshold" title="Displaced landing threshold">
+                    <span>DISPL THR</span>
+                  </div>
+                  <div class="runway-marker" id="barLdrAfm" style="background:#22c55e;" title="LDR - landing distance required by AFM"></div>
+                  <div class="runway-tick tick-declared" id="tickLandingEnd" title="LDA - landing distance available">
+                    <span class="tick-label" title="LDA - landing distance available">LDA</span>
+                  </div>
+                  <div class="runway-tick tick-ldr-dry-omc" id="tickLdrDryOmc" title="LDR dry required by OM-C">
+                    <span class="tick-label" title="LDR dry required by OM-C">LDR DRY (OM-C)</span>
+                  </div>
+                  <div class="runway-tick tick-ldr-wet-omc" id="tickLdrWetOmc" title="LDR wet required by OM-C">
+                    <span class="tick-label" title="LDR wet required by OM-C">LDR WET (OM-C)</span>
+                  </div>
+                  <div class="runway-tick tick-vacate" id="tickVacateIntersection" title="Selected vacate intersection">
+                    <span class="tick-label" title="Selected vacate intersection">VACATE</span>
+                  </div>
+                </div>
+                <div class="runway-legend">
+                  <abbr id="legendLdrAfm" title="LDR - landing distance required by AFM"><span class="leg-swatch sw-ldr-afm"></span>LDR (AFM)</abbr>
+                  <abbr title="LDR dry required by OM-C"><span class="leg-swatch leg-line leg-ldr-dry-omc"></span>LDR DRY (OM-C)</abbr>
+                  <abbr title="LDR wet required by OM-C"><span class="leg-swatch leg-line leg-ldr-wet-omc"></span>LDR WET (OM-C)</abbr>
+                  <abbr title="LDA - landing distance available"><span class="leg-swatch leg-line leg-declared"></span>LDA</abbr>
+                  <abbr id="legendArrDisplacedThreshold" title="Displaced landing threshold" style="display:none;"><span class="leg-swatch leg-displaced"></span>DISPL THR</abbr>
+                  <abbr id="legendVacateIntersection" title="Selected vacate intersection" style="display:none;"><span class="leg-swatch leg-line leg-vacate"></span>VACATE</abbr>
+                </div>
+              </div>
+
+              <div class="res-card phase-result">
+                <div class="res-title">AFM Landing (wind-adjusted)</div>
+                <div class="res-main">
+                  LDR (AFM): <strong><span id="ldgDist"></span> m</strong>
+                </div>
+                <div class="res-sub">
+                  AFM base: flaps LDG, -3° approach, 630&nbsp;kg, dry paved runway. Surface condition changes the ground roll; total landing distance is adjusted accordingly. Wind correction uses the OM-C wind component.
+                  Dry reference: <span id="ldgDistDry"></span> m; wet reference: <span id="ldgDistWet"></span> m.
+                </div>
+              </div>
+
+              <div class="res-card phase-result">
+                <div class="res-title">OM-C – Landing factors</div>
+                <div class="res-main">
+                  <div>LDR dry (OM-C, AFM LDR dry ÷ 0.7): <strong><span id="reqLdaDry"></span> m</strong></div>
+                  <div>Status: <span id="reqLdaDryStatus"></span></div>
+                  <hr style="border:none;border-top:1px solid rgba(148,163,184,0.3);margin:0.4rem 0;">
+                  <div>LDR wet (OM-C, AFM LDR wet ×1.15 ÷0.7): <strong><span id="reqLdaWet"></span> m</strong></div>
+                  <div>Status: <span id="reqLdaWetStatus"></span></div>
+                </div>
+                <div class="res-sub">
+                  OM-C requires the AFM LDR to fit within 70% of LDA; wet landing applies ×1.15 before the 70% check. Both dry and wet values remain visible for weather awareness.
+                </div>
+              </div>
+
+              <p>Wind correction uses 50% of headwind or 150% of tailwind. VRB counts as full tailwind. Crosswind is not assessed for VRB.</p>
+            </details>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="section-block tab-panel" id="tab-weather">
+      <section class="card">
+        <h2>OM-C weather minima</h2>
+        <small>Fetch or paste reports on the Takeoff and Landing tabs. Verify against approved weather sources.</small>
+          <div class="grid" style="margin-top:0.75rem">
+            <div class="field">
+              <label for="flightRules">Flight rules</label>
+              <select id="flightRules">
+                <option value="vfr" selected>VFR</option>
+                <option value="ifr">IFR</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="pilotQualification">Pilot qualification</label>
+              <select id="pilotQualification">
+                <option value="student" selected>Non-licensed / student</option>
+                <option value="ppl_lt100">PPL &lt;100 h post issue</option>
+                <option value="ppl_gt100_no_ir">PPL &gt;100 h, no IR</option>
+                <option value="ir_low">IR &lt;100 h instruction or &lt;250 h IR</option>
+                <option value="ir_high">IR &gt;100 h instruction and &gt;250 h IR</option>
+              </select>
+            </div>
+            <div class="field" id="vfrPhaseField">
+              <label for="vfrPhase">VFR phase</label>
+              <select id="vfrPhase">
+                <option value="circuit" selected>Circuit</option>
+                <option value="solo_nav">Solo navigation</option>
+              </select>
+            </div>
+            <div class="field" id="ifrAircraftClassField">
+              <label for="ifrAircraftClass">IFR aircraft class</label>
+              <select id="ifrAircraftClass">
+                <option value="sep" selected>SEP</option>
+                <option value="mep">MEP</option>
+              </select>
+            </div>
+          </div>
+          <div class="grid" style="margin-top:0.75rem">
+            <div class="res-card phase-result">
+              <div class="res-title">Departure actual OM-C weather</div>
+              <div class="res-main" id="depWeatherMinimaStatus">Awaiting departure METAR.</div>
+              <div class="res-sub" id="depWeatherMinimaDetail">
+                VFR minima are checked against parsed METAR visibility, cloud ceiling, wind and XWC. IFR take-off minima are checked where possible.
+              </div>
+            </div>
+            <div class="res-card phase-result">
+              <div class="res-title">Departure forecast OM-C weather</div>
+              <div class="res-main" id="depTafMinimaStatus">TAF not assessed.</div>
+              <div class="res-sub" id="depTafMinimaDetail">
+                Departure TAF groups overlapping the next 6 hours are advisory planning context only.
+              </div>
+            </div>
+            <div class="res-card phase-result">
+              <div class="res-title">Arrival actual OM-C weather</div>
+              <div class="res-main" id="arrWeatherMinimaStatus">Awaiting arrival METAR.</div>
+              <div class="res-sub" id="arrWeatherMinimaDetail">
+                VFR minima are checked against parsed METAR visibility, cloud ceiling, wind and XWC. IFR approach minima and RVR must be verified against published procedures.
+              </div>
+            </div>
+            <div class="res-card phase-result">
+              <div class="res-title">Arrival forecast OM-C weather</div>
+              <div class="res-main" id="arrTafMinimaStatus">TAF not assessed.</div>
+              <div class="res-sub" id="arrTafMinimaDetail">
+                Arrival TAF groups overlapping the next 6 hours are advisory planning context only.
+              </div>
+            </div>
+          </div>
+
+          <p class="muted">
+            AFM performance tables are no-wind, level paved runway at 630&nbsp;kg.
+            This tool applies digitised wind correction factors using 50% of reported headwind or 150% of reported tailwind, then applies the OM-C runway factors.
+            Keep margins generous and verify against the AFM.
+          </p>
+        </section>
+      <div class="section-grid">
+        <section class="card">
+          <h2>Official Weather Charts</h2>
+          <small>Quick access to aviation charts for Greece and the Met Office surface pressure analysis and forecast.</small>
+          <div class="weather-link-grid">
+            <a class="weather-link-card" href="https://emy.gr/en/aviation" target="_blank" rel="noopener">
+              <strong>Open EMY aviation charts</strong>
+              <span>Use the same official page for Significant Weather Maps and Upper Atmosphere Wind Maps.</span>
+            </a>
+            <a class="weather-link-card" href="https://weather.metoffice.gov.uk/maps-and-charts/surface-pressure" target="_blank" rel="noopener">
+              <strong>Open Met Office surface pressure</strong>
+              <span>Review the latest surface pressure analysis and forecast charts for the wider region.</span>
+            </a>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <section class="section-block tab-panel" id="tab-summary">
+      <div class="section-title">Operational Summary</div>
+      <section class="card">
+        <h2>Operational Summary</h2>
+        <small>Compliance notes from AFM, weight &amp; balance, runway and wind checks.</small>
+
+        <div class="res-card" style="margin-bottom:0.5rem;">
+          <div class="res-title">Take-off performance</div>
+          <div id="sumPerfTo" class="res-main"></div>
+        </div>
+
+        <div class="res-card" style="margin-bottom:0.5rem;">
+          <div class="res-title">Performance · Landing</div>
+          <div id="sumPerfLdg" class="res-main"></div>
+        </div>
+
+        <div class="res-card" style="margin-bottom:0.5rem;">
+          <div class="res-title">Wind &amp; runway</div>
+          <div id="sumWind" class="res-main" style="margin-bottom:0.25rem;"></div>
+          <div id="sumRunway" class="res-main"></div>
+        </div>
+
+        <div class="res-card" style="margin-bottom:0.5rem;">
+          <div class="res-title">Weight &amp; balance</div>
+          <div id="sumWb" class="res-main"></div>
+        </div>
+
+        <div class="row" id="complianceAlertRow" style="display:none;margin-top:0.7rem;">
+          <span class="pill bad" id="complianceAlert">Compliance alert pending</span>
+        </div>
+
+        <p class="muted">
+          This summary is for quick cross-check only. Pilot-in-command decision making must reference the AFM, current
+          NOTAMs and the operations manual when in doubt.
+        </p>
+      </section>
+    </section>
+    <section class="section-block tab-panel" id="tab-load">
       <div class="section-title">Weight &amp; Balance</div>
+      <label class="opt"><input type="checkbox" id="includeLoad"> Include local M&amp;B in Summary and PDF</label>
+      <small>Optional cross-check only. Verify loading separately in AviBrief. These entries do not change the 630 kg performance reference.</small>
       <div class="section-grid">
         <section class="card">
           <h2>Loading</h2>
@@ -245,6 +792,7 @@
           <h2>Loading Verification</h2>
           <small>Mass–CG envelope from AFM: points (430/720, 500/720, 630/800, 630/860).</small>
 
+          <div id="chartNotice" class="inline-note">CG chart unavailable until Chart.js loads. Verify the numerical results separately.</div>
           <canvas id="cgChart" height="260"></canvas>
 
           <p class="muted">
@@ -255,535 +803,8 @@
       </div>
     </section>
 
-    <section class="section-block tab-panel" id="tab-performance">
-      <div class="section-title">Performance</div>
-      <div class="performance-stack">
-        <section class="card">
-          <h2>Conditions &amp; Runway</h2>
-          <small>AFM §5.3/5.4 distances (630&nbsp;kg, level paved runway), QNH-derived pressure altitude, wind correction + OM-C factors.</small>
-
-          <div class="phase-grid">
-            <div class="phase-panel">
-              <div class="phase-title">Departure / take-off</div>
-
-          <div class="grid metar-select-row" style="margin-top:0.75rem">
-            <div class="field">
-              <label for="savedRunwaySelect">Departure runway preset</label>
-              <select id="savedRunwaySelect">
-                <option value="none" selected>Manual entry</option>
-              </select>
-            </div>
-            <div class="field metar-button-field">
-              <div class="metar-button-row">
-                <button id="fetchMetarBtn" type="button">Fetch METAR</button>
-                <button id="fetchTafBtn" type="button">Fetch TAF</button>
-                <button id="pasteMetarBtn" type="button">Paste METAR</button>
-                <button id="pasteTafBtn" type="button">Paste TAF</button>
-              </div>
-            </div>
-          </div>
-          <div class="inline-note metar-source-note">If a runway has no on-field METAR (e.g. LGKM), the preset may fetch the nearest proxy METAR (LGKV for LGKM). The fetched report fills QNH/OAT/wind as a starting point; overwrite QNH, OAT and actual wind with observed local values before using the OM-C and runway checks.</div>
-          <div class="inline-note" id="metarStatus"></div>
-          <div class="inline-note" id="tafStatus"></div>
-
-          <div class="grid-3" style="margin-top:0.75rem">
-            <div class="field">
-              <label for="fieldElev">Field elevation (ft)</label>
-              <input id="fieldElev" type="number" inputmode="decimal" value="200" />
-            </div>
-            <div class="field">
-              <label for="qnh">QNH (hPa)</label>
-              <input id="qnh" type="number" inputmode="decimal" value="1013" />
-            </div>
-            <div class="field">
-              <label for="oat">OAT (°C)</label>
-              <input id="oat" type="number" inputmode="decimal" value="15" />
-            </div>
-          </div>
-
-          <div class="grid" style="margin-top:0.6rem">
-            <div class="field">
-              <label>Pressure altitude (ft)</label>
-              <input id="pa" type="number" readonly />
-            </div>
-            <div class="field">
-              <label>ISA deviation (°C)</label>
-              <input id="isaDev" type="number" readonly />
-            </div>
-          </div>
-
-          <div class="grid" style="margin-top:0.75rem">
-            <div class="field">
-              <label for="runwayTora">TORA (m)</label>
-              <input id="runwayTora" type="number" inputmode="decimal" value="1330" />
-            </div>
-            <div class="field">
-              <label for="runwayToda">TODA (m)</label>
-              <input id="runwayToda" type="number" inputmode="decimal" value="1330" />
-            </div>
-            <div class="field">
-              <label for="runwayAsda">ASDA (m)</label>
-              <input id="runwayAsda" type="number" inputmode="decimal" value="1330" />
-            </div>
-            <div class="field">
-              <label for="runwayLda">LDA (m)</label>
-              <input id="runwayLda" type="number" inputmode="decimal" value="1330" />
-            </div>
-          </div>
-          <div class="field" style="margin-top:0.35rem;">
-            <div class="inline-note">
-              Enter declared runway distances separately; they may differ for non-balanced field operations and landing.
-            </div>
-          </div>
-          <div class="grid" style="margin-top:0.75rem">
-            <div class="field">
-              <label for="surface">Surface</label>
-              <select id="surface">
-                <option value="dry">Dry</option>
-                <option value="wet">Wet</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="grid" style="margin-top:0.75rem">
-            <div class="field">
-              <label for="windDir">Wind direction (°T / from, or VRB)</label>
-              <input id="windDir" type="text" inputmode="text" value="137" />
-            </div>
-            <div class="field">
-              <label for="windSpd">Wind speed (kt)</label>
-              <input id="windSpd" type="number" inputmode="decimal" value="0" />
-            </div>
-            <div class="field">
-              <label for="rwHeading">Runway heading (°T)</label>
-              <input id="rwHeading" type="number" inputmode="decimal" value="137" />
-              <div class="inline-note">Use true heading; METAR/TAF winds are given in °T.</div>
-            </div>
-            <div class="field">
-              <label>Wind components</label>
-              <div class="inline-note" id="depWindComponents">
-                Headwind 0 kt, crosswind 0 kt (max demonstrated 18 kt).
-              </div>
-              <div class="inline-note">Performance correction uses 50% of reported HWC or 150% of reported TWC. VRB is treated as full tailwind; crosswind is not assessed.</div>
-              <div class="inline-warning" id="depWindLimitWarn" style="display:none;"></div>
-            </div>
-          </div>
-
-          <div class="res-card phase-result">
-            <div class="res-title">AFM Take-off (wind-adjusted)</div>
-            <div class="res-main">
-              TORR: <strong><span id="toRun"></span> m</strong>,
-              TODR: <strong><span id="toDist"></span> m</strong>
-            </div>
-              <div class="res-sub">
-              AFM base: flaps T/O, 630&nbsp;kg, level paved runway. Surface factor changes the ground run; the 50&nbsp;ft distance is adjusted by preserving the airborne segment. Wind correction uses the OM-C wind component.
-            </div>
-          </div>
-
-          <div class="res-card phase-result">
-            <div class="res-title">OM-C – Take-off factors</div>
-            <div class="res-main">
-              <div id="takeoffNoStopwayBlock">
-                <div>Balanced field:</div>
-                <div>TORR (OM-C): <strong><span id="reqTora125"></span> m</strong></div>
-                <div><span class="muted">1.25 × AFM TODR</span></div>
-                <div>Status: <span id="reqTora125Status"></span></div>
-              </div>
-
-              <div id="takeoffStopwayBlock">
-                <div>Non-balanced field, all applicable declared-distance checks must pass:</div>
-                <div>- TORA ≥ TORR (<span id="reqToraRun"></span> m)</div>
-                <div>- TODA ≥ TODR, 1.15 × AFM TODR (<span id="reqToda115"></span> m)</div>
-                <div>- ASDA ≥ ASDR, 1.3 × TORR (<span id="reqAsda130"></span> m)</div>
-                <div>Status: <span id="reqStopwayStatus"></span></div>
-              </div>
-            </div>
-            <div class="res-sub" id="takeoffTrainingNote">
-              Use the 1.25 × AFM TODR TORA check for balanced field. For non-balanced field, use the declared-distance method.
-            </div>
-          </div>
-
-          <div class="row">
-            <div>Rate of climb (max continuous, 76&nbsp;kt):</div>
-            <div>Vz ≈ <strong><span id="roc"></span> ft/min</strong></div>
-          </div>
-            </div>
-
-            <div class="phase-panel">
-              <div class="phase-title">Arrival / landing</div>
-
-          <div class="grid metar-select-row" style="margin-top:0.75rem">
-            <div class="field">
-              <label for="arrivalRunwaySelect">Arrival runway preset</label>
-              <select id="arrivalRunwaySelect">
-                <option value="none" selected>Use departure runway</option>
-              </select>
-            </div>
-            <div class="field metar-button-field">
-              <div class="metar-button-row">
-                <button id="fetchArrivalMetarBtn" type="button">Fetch METAR</button>
-                <button id="fetchArrivalTafBtn" type="button">Fetch TAF</button>
-                <button id="pasteArrivalMetarBtn" type="button">Paste METAR</button>
-                <button id="pasteArrivalTafBtn" type="button">Paste TAF</button>
-              </div>
-            </div>
-          </div>
-          <div class="inline-note metar-source-note">For airfields without an on-field METAR, use the proxy METAR only for regional cloud/visibility context, then enter the actual arrival QNH, OAT and wind. OM-C wind/runway calculations use the edited fields below.</div>
-          <div class="inline-note" id="arrivalMetarStatus"></div>
-          <div class="inline-note" id="arrivalTafStatus"></div>
-          <div class="grid-3" style="margin-top:0.75rem">
-            <div class="field">
-              <label for="arrFieldElev">Field elevation (ft)</label>
-              <input id="arrFieldElev" type="number" inputmode="decimal" value="200" />
-            </div>
-            <div class="field">
-              <label for="arrQnh">QNH (hPa)</label>
-              <input id="arrQnh" type="number" inputmode="decimal" value="1013" />
-            </div>
-            <div class="field">
-              <label for="arrOat">OAT (°C)</label>
-              <input id="arrOat" type="number" inputmode="decimal" value="15" />
-            </div>
-          </div>
-          <div class="grid" style="margin-top:0.6rem">
-            <div class="field">
-              <label>Pressure altitude (ft)</label>
-              <input id="arrPa" type="number" readonly />
-            </div>
-            <div class="field">
-              <label>ISA deviation (°C)</label>
-              <input id="arrIsaDev" type="number" readonly />
-            </div>
-          </div>
-
-          <div class="grid" style="margin-top:0.75rem">
-            <div class="field">
-              <label for="arrLda">LDA (m)</label>
-              <input id="arrLda" type="number" inputmode="decimal" value="1330" />
-            </div>
-            <div class="field">
-              <label for="arrSurface">Surface</label>
-              <select id="arrSurface">
-                <option value="dry">Dry</option>
-                <option value="wet">Wet</option>
-              </select>
-            </div>
-          </div>
-          <div class="grid" style="margin-top:0.75rem">
-            <div class="field">
-              <label for="arrWindDir">Wind direction (°T / from, or VRB)</label>
-              <input id="arrWindDir" type="text" inputmode="text" value="137" />
-            </div>
-            <div class="field" id="arrivalWindSpeedField">
-              <label for="arrWindSpd">Wind speed (kt)</label>
-              <input id="arrWindSpd" type="number" inputmode="decimal" value="0" />
-            </div>
-            <div class="field">
-              <label for="arrHeading">Runway heading (°T)</label>
-              <input id="arrHeading" type="number" inputmode="decimal" value="137" />
-              <div class="inline-note">Use true heading; METAR/TAF winds are given in °T.</div>
-            </div>
-            <div class="field">
-              <label>Wind components</label>
-              <div class="inline-note" id="arrWindComponents">
-                Headwind 0 kt, crosswind 0 kt (max demonstrated 18 kt).
-              </div>
-              <div class="inline-note">Performance correction uses 50% of reported HWC or 150% of reported TWC. VRB is treated as full tailwind; crosswind is not assessed.</div>
-              <div class="inline-warning" id="arrWindLimitWarn" style="display:none;"></div>
-            </div>
-          </div>
-
-            <div class="res-card phase-result">
-              <div class="res-title">AFM Landing (wind-adjusted)</div>
-              <div class="res-main">
-                LDR (AFM): <strong><span id="ldgDist"></span> m</strong>
-              </div>
-              <div class="res-sub">
-                AFM base: flaps LDG, -3° approach, 630&nbsp;kg, dry paved runway. Surface condition changes the ground roll; total landing distance is adjusted accordingly. Wind correction uses the OM-C wind component.
-                Dry reference: <span id="ldgDistDry"></span> m; wet reference: <span id="ldgDistWet"></span> m.
-              </div>
-            </div>
-
-            <div class="res-card phase-result">
-              <div class="res-title">OM-C – Landing factors</div>
-              <div class="res-main">
-                <div>LDR dry (OM-C, AFM LDR dry ÷ 0.7): <strong><span id="reqLdaDry"></span> m</strong></div>
-                <div>Status: <span id="reqLdaDryStatus"></span></div>
-                <hr style="border:none;border-top:1px solid rgba(148,163,184,0.3);margin:0.4rem 0;">
-                <div>LDR wet (OM-C, AFM LDR wet ×1.15 ÷0.7): <strong><span id="reqLdaWet"></span> m</strong></div>
-                <div>Status: <span id="reqLdaWetStatus"></span></div>
-              </div>
-              <div class="res-sub">
-                OM-C requires the AFM LDR to fit within 70% of LDA; wet landing applies ×1.15 before the 70% check. Both dry and wet values remain visible for weather awareness.
-              </div>
-            </div>
-            </div>
-          </div>
-
-          <div class="subsection-title">OM-C weather minima</div>
-          <div class="grid" style="margin-top:0.75rem">
-            <div class="field">
-              <label for="flightRules">Flight rules</label>
-              <select id="flightRules">
-                <option value="vfr" selected>VFR</option>
-                <option value="ifr">IFR</option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="pilotQualification">Pilot qualification</label>
-              <select id="pilotQualification">
-                <option value="student" selected>Non-licensed / student</option>
-                <option value="ppl_lt100">PPL &lt;100 h post issue</option>
-                <option value="ppl_gt100_no_ir">PPL &gt;100 h, no IR</option>
-                <option value="ir_low">IR &lt;100 h instruction or &lt;250 h IR</option>
-                <option value="ir_high">IR &gt;100 h instruction and &gt;250 h IR</option>
-              </select>
-            </div>
-            <div class="field" id="vfrPhaseField">
-              <label for="vfrPhase">VFR phase</label>
-              <select id="vfrPhase">
-                <option value="circuit" selected>Circuit</option>
-                <option value="solo_nav">Solo navigation</option>
-              </select>
-            </div>
-            <div class="field" id="ifrAircraftClassField">
-              <label for="ifrAircraftClass">IFR aircraft class</label>
-              <select id="ifrAircraftClass">
-                <option value="sep" selected>SEP</option>
-                <option value="mep">MEP</option>
-              </select>
-            </div>
-          </div>
-          <div class="grid" style="margin-top:0.75rem">
-            <div class="res-card phase-result">
-              <div class="res-title">Departure actual OM-C weather</div>
-              <div class="res-main" id="depWeatherMinimaStatus">Awaiting departure METAR.</div>
-              <div class="res-sub" id="depWeatherMinimaDetail">
-                VFR minima are checked against parsed METAR visibility, cloud ceiling, wind and XWC. IFR take-off minima are checked where possible.
-              </div>
-            </div>
-            <div class="res-card phase-result">
-              <div class="res-title">Departure forecast OM-C weather</div>
-              <div class="res-main" id="depTafMinimaStatus">TAF not assessed.</div>
-              <div class="res-sub" id="depTafMinimaDetail">
-                Departure TAF groups overlapping the next 6 hours are advisory planning context only.
-              </div>
-            </div>
-            <div class="res-card phase-result">
-              <div class="res-title">Arrival actual OM-C weather</div>
-              <div class="res-main" id="arrWeatherMinimaStatus">Awaiting arrival METAR.</div>
-              <div class="res-sub" id="arrWeatherMinimaDetail">
-                VFR minima are checked against parsed METAR visibility, cloud ceiling, wind and XWC. IFR approach minima and RVR must be verified against published procedures.
-              </div>
-            </div>
-            <div class="res-card phase-result">
-              <div class="res-title">Arrival forecast OM-C weather</div>
-              <div class="res-main" id="arrTafMinimaStatus">TAF not assessed.</div>
-              <div class="res-sub" id="arrTafMinimaDetail">
-                Arrival TAF groups overlapping the next 6 hours are advisory planning context only.
-              </div>
-            </div>
-          </div>
-
-          <p class="muted">
-            AFM performance tables are no-wind, level paved runway at 630&nbsp;kg.
-            This tool applies digitised wind correction factors using 50% of reported headwind or 150% of reported tailwind, then applies the OM-C runway factors.
-            Keep margins generous and verify against the AFM.
-          </p>
-        </section>
-
-        <section class="card">
-          <h2>Runway Performance</h2>
-          <small>Separate visual checks for departure and arrival runway requirements.</small>
-
-          <div class="runway-visual-grid">
-            <div class="runway-visual-panel">
-          <div class="runway-graphic-controls" id="depIntersectionControl">
-            <div class="field">
-              <label for="depIntersectionSelect">Departure start</label>
-              <select id="depIntersectionSelect">
-                <option value="full" selected>Full length</option>
-              </select>
-            </div>
-          </div>
-          <div class="declared-row">
-            <span class="k">DEP RWY</span> <span class="v" id="declRwy">—</span>
-            <span class="k">TORA</span> <span class="v" id="declTora">—</span>
-            <span class="k">TODA</span> <span class="v" id="declToda">—</span>
-            <span class="k">ASDA</span> <span class="v" id="declAsda">—</span>
-            <span class="k">Surface</span> <span class="v" id="declDepSurface">—</span>
-          </div>
-
-          <div class="limiter-strip" id="takeoffLimiterStrip">
-            <strong>Departure TORR/TODR/ASDR vs TORA/TODA/ASDA:</strong> <span id="takeoffLimiterText">Awaiting calculation</span>
-          </div>
-
-          <div class="runway-wrapper">
-            <div class="runway-bar" id="takeoffRunwayBar">
-              <div class="runway-displaced-threshold" id="depDisplacedThreshold" title="Displaced landing threshold">
-                <span>DISPL THR</span>
-              </div>
-              <div class="runway-marker" id="barToRun" style="background:#38bdf8;" title="TORR - take-off run required"></div>
-              <div class="runway-marker" id="barToDist" style="background:#a855f7;" title="TODR - take-off distance required"></div>
-              <div class="runway-marker" id="barAsdr" style="background:#f97316;" title="ASDR - accelerate-stop distance required"></div>
-              <div class="runway-tick tick-intersection" id="tickDepIntersection" title="Selected departure start">
-                <span class="tick-label" title="Selected departure start">START</span>
-              </div>
-              <div class="runway-tick tick-declared" id="tickTakeoffEnd" title="TORA - take-off run available">
-                <span class="tick-label" title="TORA - take-off run available">TORA</span>
-              </div>
-              <div class="runway-tick tick-toda" id="tickTodaEnd" title="Declared TODA end">
-                <span class="tick-label" title="TODA - take-off distance available">TODA</span>
-              </div>
-              <div class="runway-tick tick-asda" id="tickAsdaEnd" title="ASDA - accelerate-stop distance available">
-                <span class="tick-label" title="ASDA - accelerate-stop distance available">ASDA</span>
-              </div>
-              <div class="runway-tick tick-tora" id="tickReqTora125" title="Required take-off runway check">
-                <span class="tick-label" title="Required take-off runway check">TORR (OM-C)</span>
-              </div>
-            </div>
-            <div class="runway-legend">
-              <abbr title="TORR - take-off run required by AFM"><span class="leg-swatch sw-to-run"></span>TORR (AFM)</abbr>
-              <abbr title="TODR - take-off distance required by AFM"><span class="leg-swatch sw-to-dist"></span>TODR (AFM)</abbr>
-              <abbr id="legendAsdr" title="ASDR - accelerate-stop distance required" style="display:none;"><span class="leg-swatch sw-asdr"></span>ASDR</abbr>
-              <abbr id="legendTora" title="TORA - take-off run available"><span class="leg-swatch leg-line leg-declared"></span>TORA</abbr>
-              <abbr id="legendToda" title="TODA - take-off distance available" style="display:none;"><span class="leg-swatch leg-line leg-toda"></span>TODA</abbr>
-              <abbr id="legendAsda" title="ASDA - accelerate-stop distance available" style="display:none;"><span class="leg-swatch leg-line leg-asda"></span>ASDA</abbr>
-              <abbr id="legendToraReq" title="Balanced field: take-off run required by OM-C"><span class="leg-swatch leg-line leg-required"></span>TORR (OM-C)</abbr>
-              <abbr id="legendDepDisplacedThreshold" title="Displaced landing threshold" style="display:none;"><span class="leg-swatch leg-displaced"></span>DISPL THR</abbr>
-              <abbr id="legendDepIntersection" title="Selected departure start" style="display:none;"><span class="leg-swatch leg-line leg-intersection"></span>START</abbr>
-            </div>
-          </div>
-
-            </div>
-            <div class="runway-visual-panel">
-          <div class="runway-graphic-controls" id="arrVacateControl">
-            <div class="field">
-              <label for="arrVacateSelect">Vacate target</label>
-              <select id="arrVacateSelect">
-                <option value="none" selected>None</option>
-              </select>
-            </div>
-          </div>
-          <div class="declared-row runway-section-row">
-            <span class="k">ARR RWY</span> <span class="v" id="declArrRwy">—</span>
-            <span class="k">LDA</span> <span class="v" id="declLda">—</span>
-            <span class="k">Surface</span> <span class="v" id="declArrSurface">—</span>
-          </div>
-
-          <div class="limiter-strip" id="landingLimiterStrip">
-            <strong>Arrival:</strong> <span id="landingLimiterText">Awaiting calculation</span>
-          </div>
-
-          <div class="runway-wrapper">
-            <div class="runway-bar" id="landingRunwayBar">
-              <div class="runway-displaced-threshold" id="arrDisplacedThreshold" title="Displaced landing threshold">
-                <span>DISPL THR</span>
-              </div>
-              <div class="runway-marker" id="barLdrAfm" style="background:#22c55e;" title="LDR - landing distance required by AFM"></div>
-              <div class="runway-tick tick-declared" id="tickLandingEnd" title="LDA - landing distance available">
-                <span class="tick-label" title="LDA - landing distance available">LDA</span>
-              </div>
-              <div class="runway-tick tick-ldr-dry-omc" id="tickLdrDryOmc" title="LDR dry required by OM-C">
-                <span class="tick-label" title="LDR dry required by OM-C">LDR DRY (OM-C)</span>
-              </div>
-              <div class="runway-tick tick-ldr-wet-omc" id="tickLdrWetOmc" title="LDR wet required by OM-C">
-                <span class="tick-label" title="LDR wet required by OM-C">LDR WET (OM-C)</span>
-              </div>
-              <div class="runway-tick tick-vacate" id="tickVacateIntersection" title="Selected vacate intersection">
-                <span class="tick-label" title="Selected vacate intersection">VACATE</span>
-              </div>
-            </div>
-            <div class="runway-legend">
-              <abbr id="legendLdrAfm" title="LDR - landing distance required by AFM"><span class="leg-swatch sw-ldr-afm"></span>LDR (AFM)</abbr>
-              <abbr title="LDR dry required by OM-C"><span class="leg-swatch leg-line leg-ldr-dry-omc"></span>LDR DRY (OM-C)</abbr>
-              <abbr title="LDR wet required by OM-C"><span class="leg-swatch leg-line leg-ldr-wet-omc"></span>LDR WET (OM-C)</abbr>
-              <abbr title="LDA - landing distance available"><span class="leg-swatch leg-line leg-declared"></span>LDA</abbr>
-              <abbr id="legendArrDisplacedThreshold" title="Displaced landing threshold" style="display:none;"><span class="leg-swatch leg-displaced"></span>DISPL THR</abbr>
-              <abbr id="legendVacateIntersection" title="Selected vacate intersection" style="display:none;"><span class="leg-swatch leg-line leg-vacate"></span>VACATE</abbr>
-            </div>
-          </div>
-            </div>
-          </div>
-
-        </section>
-      </div>
-    </section>
-
-    <section class="section-block tab-panel" id="tab-weather">
-      <div class="section-title">Weather Charts</div>
-      <div class="section-grid">
-        <section class="card">
-          <h2>Official Weather Charts</h2>
-          <small>Quick access to aviation charts for Greece and the Met Office surface pressure analysis and forecast.</small>
-          <div class="weather-link-grid">
-            <a class="weather-link-card" href="https://emy.gr/en/aviation" target="_blank" rel="noopener">
-              <strong>Open EMY aviation charts</strong>
-              <span>Use the same official page for Significant Weather Maps and Upper Atmosphere Wind Maps.</span>
-            </a>
-            <a class="weather-link-card" href="https://weather.metoffice.gov.uk/maps-and-charts/surface-pressure" target="_blank" rel="noopener">
-              <strong>Open Met Office surface pressure</strong>
-              <span>Review the latest surface pressure analysis and forecast charts for the wider region.</span>
-            </a>
-          </div>
-        </section>
-      </div>
-    </section>
-
-    <section class="section-block tab-panel" id="tab-summary">
-      <div class="section-title">Operational Summary</div>
-      <section class="card">
-        <h2>Operational Summary</h2>
-        <small>Compliance notes from AFM, weight &amp; balance, runway and wind checks.</small>
-
-        <div class="res-card" style="margin-bottom:0.5rem;">
-          <div class="res-title">Weight &amp; balance</div>
-          <div id="sumWb" class="res-main"></div>
-        </div>
-
-        <div class="res-card" style="margin-bottom:0.5rem;">
-          <div class="res-title">Take-off performance</div>
-          <div id="sumPerfTo" class="res-main"></div>
-        </div>
-
-        <div class="res-card" style="margin-bottom:0.5rem;">
-          <div class="res-title">Landing performance</div>
-          <div id="sumPerfLdg" class="res-main"></div>
-        </div>
-
-        <div class="res-card" style="margin-bottom:0.5rem;">
-          <div class="res-title">Wind &amp; runway</div>
-          <div id="sumWind" class="res-main" style="margin-bottom:0.25rem;"></div>
-          <div id="sumRunway" class="res-main"></div>
-        </div>
-
-        <div class="row" id="complianceAlertRow" style="display:none;margin-top:0.7rem;">
-          <span class="pill bad" id="complianceAlert">Compliance alert pending</span>
-        </div>
-
-        <p class="muted">
-          This summary is for quick cross-check only. Pilot-in-command decision making must reference the AFM, current
-          NOTAMs and the operations manual when in doubt.
-        </p>
-      </section>
-    </section>
+    <footer>Unofficial planning tool · Verify against the AFM, OM-C, NOTAMs and current weather. Check M&amp;B separately in AviBrief.</footer>
   </main>
-
-
-
-  <footer class="sticky-calc-footer">
-    <div class="sticky-calc-inner">
-      <div class="sticky-calc-copy">
-        <div class="sticky-calc-title">Calculate</div>
-        <div class="sticky-calc-note">Updates W&amp;B, QNH pressure altitude, wind-corrected performance and summary.</div>
-      </div>
-      <div class="sticky-actions">
-        <button id="exportPdfBtn" class="secondary" type="button"><span>⇩</span> Export PDF</button>
-        <button id="calcBtn" type="button"><span>⟲</span> Calculate &amp; update</button>
-      </div>
-    </div>
-  </footer>
-  <script src="./js/app.js?v=20260722-weather-single-action" defer></script>
+  <script src="./js/app.js?v=3" defer></script>
 </body>
-
 </html>

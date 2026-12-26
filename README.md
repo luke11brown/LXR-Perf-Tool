@@ -1,7 +1,21 @@
 # LXR Perf Tool
 
-Static browser app for Elixir weight and balance, runway performance, weather
-cross-checks, and a kneeboard-friendly PDF summary.
+Static Elixir takeoff and landing performance app with optional M&B,
+weather cross-checks and a printable kneeboard summary.
+
+Takeoff opens with LGKM 13 and example weather. Verify the runway, declared
+distances and conditions. Landing mirrors takeoff until you select its own preset
+or manual entry. The performance tables use the fixed AFM 630 kg reference.
+M&B is independent and excluded from the summary and PDF unless enabled on the
+M&B tab. No data is imported from AviBrief.
+
+The tablet layout follows the mobile example on page 5 of APFC Section 2.
+The app uses Elixir data and true headings. No Boeing performance data applies.
+The smallest applicable OM-C distance margin is shown. Selecting an intersection
+uses its declared distances for checks, summary and export. The landing vacate
+target is a visual reference only. Required distances round up to whole metres
+and margins round down. Checks use unrounded values. Outside the table bounds,
+the app displays boundary values with a warning.
 
 This is an unofficial planning helper. It is not an AFM, OM-C, POH, dispatch
 release, or go/no-go authority. The pilot must verify all outputs against the
@@ -160,24 +174,19 @@ product when its update times out or returns no report. Keeping these automated
 commits off the Pages source branch prevents each weather refresh from triggering
 a new site deployment.
 
-On GitHub Pages, the browser reads the `weather-data` branch snapshot through
-`raw.githubusercontent.com`, then falls back to the bundled snapshot and existing
-live requests if necessary. When AviationWeather returns multiple reports for a
-station, the updater selects the report with the newest TAC timestamp rather than
-relying on response order. The browser reloads the snapshot every five minutes so
-an open page picks up later workflow updates.
+On demand, the browser checks the Pages project's weather-data branch
+(or the LXR-Perf-Tool branch snapshot on non-Pages hosts), the local snapshot,
+then the direct AviationWeather JSON API. Requests time out after 4.5 seconds
+per source. Browsers may block the direct API. No public CORS relay is used.
+Paste a single raw report from a trusted briefing if needed.
 
-Successful browser reads are cached for five minutes. Each product normally has
-one Fetch button. Only if both the repository snapshot and live browser fallback
-fail does that button change to Paste, allowing a raw report from a trusted
-briefing source to be imported without needing a hosted backend. After a pasted
-or fetched report is applied, the button changes back to Fetch. Scheduled
-workflows can be delayed under GitHub load, so always review the displayed METAR
-age and TAF validity before use.
-
-The app also removes legacy standalone Paste controls during startup. The script
-URL in `index.html` is versioned when this interaction changes so GitHub Pages
-clients do not continue running a cached pre-toggle implementation.
+The app checks station and report timestamps, using each snapshot product's own
+fetchedAt to resolve the month. METARs older than 90 minutes and expired TAFs
+are rejected. Review a complete on-field METAR and tap Use METAR conditions
+to transfer wind, temperature and QNH. Wind speed excludes gusts. Local edits
+remain possible. Minima checks use the editable wind fields, even before
+transfer. A regional proxy (e.g. LGKV for LGKM) cannot populate local inputs
+or establish local minima. Always verify against current approved sources.
 
 ### Reliable free weather scheduling
 
@@ -234,4 +243,5 @@ an approved source.
 
 ```powershell
 node --check js/app.js
+node --test scripts/*.test.mjs
 ```

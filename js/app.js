@@ -86,12 +86,7 @@
     let departureTaf = null;
     let arrivalTaf = null;
     const METAR_STALE_MINUTES = 90;
-    const WEATHER_FETCH_TIMEOUT_MS = 15000;
-    const WEATHER_PROXY_STAGGER_MS = 0;
-    const WEATHER_CACHE_TTL_MS = 5 * 60 * 1000;
     const TAF_ADVISORY_HOURS = 6;
-    let weatherSnapshotPromise = null;
-    let weatherSnapshotLoadedAt = 0;
     const weatherRequestGeneration = { departure: 0, arrival: 0 };
 
     async function loadRunwayPresets() {
@@ -142,7 +137,7 @@
 
     function populatePresetRunwayOptions() {
       populateRunwaySelect("savedRunwaySelect", "Manual entry");
-      populateRunwaySelect("arrivalRunwaySelect", "Use departure runway", [
+      populateRunwaySelect("arrivalRunwaySelect", "Same as takeoff", [
         { value: "manual", label: "Manual entry" },
       ]);
       updateIntersectionControls();
@@ -337,6 +332,7 @@
 
     function updateArrivalWeatherControls() {
       const disabled = arrivalUsesDepartureRunway;
+      document.getElementById("arrSurface").disabled = disabled;
       ["arrQnh", "arrOat", "arrWindDir", "arrWindSpd"].forEach(id => {
         const el = document.getElementById(id);
         if (!el) return;
@@ -359,7 +355,8 @@
     }
 
     function formatRunwayLabel() {
-      return activeRunwayLabel || "Custom departure runway";
+      const intersection = getSelectedDepartureIntersection();
+      return (activeRunwayLabel || "Custom departure runway") + (intersection ? " / " + intersection.label : "");
     }
 
     function formatArrivalRunwayLabel() {
@@ -534,14 +531,116 @@
       return match ? match[0] : "";
     }
 
+    function outsideDistanceTable(pa, isaDev) {
+      return pa < ALT_GRID_TOLD[0] || pa > ALT_GRID_TOLD.at(-1) ||
+        isaDev < TEMP_DEV_GRID[0] || isaDev > TEMP_DEV_GRID.at(-1);
+    }
+
+    function renderPhase(id, { runway, checks, figures, direction, heading, speed, warnings, pa, isaDev }) {
+      const panel = document.getElementById(id);
+      const find = selector => panel.querySelector(selector);
+      const arrival = id === "tab-landing";
+      const linked = arrival && arrivalUsesDepartureRunway;
+      const invalid = find(".entry :invalid") || (linked && document.querySelector("#tab-takeoff .entry :invalid"));
+      find(".results").hidden = !!invalid;
+      find(".invalid").hidden = !invalid;
+      find(".invalid").textContent = linked ? "Check the linked takeoff inputs." : "Check the highlighted fields before calculating.";
+      find(".derived").hidden = !!invalid;
+
+      const station = getMetarStationFromRunway(runway);
+      const proxy = station && station !== getRunwayIcao(runway);
+      find(".source").textContent = linked ? "Using takeoff runway and conditions. Select another preset or manual entry to edit."
+        : proxy ? station + " proxy · Enter local wind, OAT and QNH."
+        : station ? station + " · Verify local conditions." : "Manual inputs · Select a preset to fetch weather.";
+      const weatherPanel = linked ? document.getElementById("tab-takeoff") : panel;
+      if (!weatherPanel.dataset.weatherEdited) find(".source").prepend("Example weather · ");
+      find(".wx-actions").hidden = linked;
+      find(".wx-actions").querySelectorAll("button:not(.paste)").forEach(btn => btn.hidden = !station);
+      if (invalid) return;
+
+      const [key, available, required] = checks.reduce((a, b) => a[1] - a[2] <= b[1] - b[2] ? a : b);
+      const margin = Math.floor(available - required);
+      const limited = margin < 0;
+      const parts = runwayDesignatorParts(runway);
+      const start = !arrival && getSelectedDepartureIntersection();
+      const label = runway?.label || "Manual runway";
+      find(".runway-name").textContent = label + (start ? " / " + start.label : "");
+      find(".results").classList.toggle("limited", limited);
+      find(".metrics").innerHTML = [
+        ["Required", Math.ceil(required)],
+        [key + " available", Math.floor(available)],
+        [limited ? "Shortfall" : "Margin", (limited ? "−" : "+") + Math.abs(margin)],
+      ].map(([name, value]) => `<div>${name}<strong>${value} <small>m</small></strong></div>`).join("");
+      find(".strip").style.setProperty("--used", Math.min(100, required / available * 100) + "%");
+      find(".strip span").textContent = parts ? String(parts.number).padStart(2, "0") + parts.suffix : "";
+      find(".strip em").textContent = parts ? reciprocalRunwayDesignator(parts).split("_").pop() : "";
+      find(".scale").innerHTML = `<span>0 m</span><span>${Math.floor(available / 2)} m</span><span>${Math.floor(available)} m</span>`;
+      const outside = outsideDistanceTable(pa, isaDev);
+      find(".checkline").textContent = (limited ? "×  Insufficient " : "✓  Within ") + key +
+        " · OM-C distance check" + (checks.length > 1 ? " (smallest margin)" : "");
+      find(".results").classList.toggle("caution", outside || warnings.length > 0);
+      if (outside) warnings.push("Outside the AFM distance table. Values use the nearest table boundary. Verify independently.");
+      setWindWarning(find(".inline-warning"), warnings);
+      find(".figures").innerHTML = figures.map(([name, value, unit = "m"]) =>
+        `<div><span>${name}</span><b>${value} <small>${unit}</small></b></div>`).join("");
+      const angle = Number(direction) - heading;
+      find(".vector").style.display = speed && Number.isFinite(angle) ? "" : "none";
+      find(".vector").setAttribute("transform", `rotate(${angle} 50 50)`);
+    }
+
+    function setWindWarning(el, warnings) {
+      el.style.display = warnings.length ? "block" : "none";
+      el.textContent = warnings.join(" ");
+    }
+
+    function initPerformance() {
+      document.querySelectorAll(".flight").forEach(panel => {
+        const entry = panel.querySelector(".entry");
+        const output = panel.querySelector(".output");
+        entry.addEventListener("input", event => {
+          const field = event.target;
+          if (field.tagName !== "INPUT") return;
+          if (/windDir|windSpd|qnh|oat/i.test(field.id)) {
+            panel.dataset.weatherEdited = "true";
+            const status = panel.querySelector(".report");
+            if (status.textContent.startsWith("Weather inputs retained")) status.replaceChildren();
+          }
+          if (/windDir/i.test(field.id)) field.setCustomValidity(Number(field.value) > 360 ? "Use 0–360 or VRB" : "");
+          calculateAll();
+        });
+        entry.querySelector(".calculate").addEventListener("click", () => {
+          calculateAll();
+          const bad = entry.querySelector(":invalid");
+          if (bad) return bad.reportValidity();
+          output.scrollIntoView({ block: "nearest" });
+          output.animate([{ opacity: 0.55 }, { opacity: 1 }], 220);
+        });
+        panel.querySelector(".breakdown").addEventListener("toggle", calculateAll);
+      });
+      for (const id of ["surface", "arrSurface", "includeLoad"]) {
+        document.getElementById(id).addEventListener("change", calculateAll);
+      }
+      document.getElementById("tab-load").addEventListener("input", calculateAll);
+    }
+
     function initTabs() {
       const buttons = [...document.querySelectorAll(".tab-button[data-tab-target]")];
       const panels = [...document.querySelectorAll(".tab-panel")];
+      const title = document.querySelector(".page-title");
+      const showTitle = panel => title.replaceChildren(...[...panel.querySelectorAll(".phase-heading > *")].map(el => el.cloneNode(true)));
+      showTitle(document.querySelector(".flight.active"));
       buttons.forEach((button) => {
         button.addEventListener("click", () => {
           const targetId = button.dataset.tabTarget;
-          buttons.forEach(btn => btn.classList.toggle("active", btn === button));
+          buttons.forEach(btn => {
+            btn.classList.toggle("active", btn === button);
+            btn.setAttribute("aria-pressed", String(btn === button));
+          });
           panels.forEach(panel => panel.classList.toggle("active", panel.id === targetId));
+          showTitle(document.getElementById(targetId));
+          if (targetId === "tab-load" && !cgChart && window.Chart) buildCGChart();
+          calculateAll();
+          window.scrollTo(0, 0);
         });
       });
     }
@@ -671,15 +770,9 @@
       return { start, end };
     }
 
-    function parseNoaaTimestamp(rawText) {
-      const match = String(rawText || "").match(/^(\d{4})\/(\d{2})\/(\d{2})\s+(\d{2}):(\d{2})/);
-      if (!match) return null;
-      return new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), Number(match[4]), Number(match[5])));
-    }
-
     function parseTaf(rawTaf) {
       const taf = String(rawTaf || "").trim().replace(/\s+/g, " ");
-      const issuedAt = parseNoaaTimestamp(taf);
+      const issuedAt = parseMetarTimestamp(taf);
       const reference = issuedAt || new Date();
       const validWindow = taf.match(/\b(\d{4}\/\d{4})\b/)?.[1] || "";
       const baseWindow = parseTafWindow(validWindow, reference) || { start: reference, end: new Date(reference.getTime() + TAF_ADVISORY_HOURS * 3600000) };
@@ -732,386 +825,224 @@
       return { raw: taf, groups, issuedAt, validFrom: baseWindow.start, validTo: baseWindow.end };
     }
 
-    const weatherFetchCache = new Map();
-
     function githubWeatherSnapshotUrl() {
       const match = window.location.hostname.match(/^([^.]+)\.github\.io$/i);
-      if (!match) return "";
+      if (!match) return "https://raw.githubusercontent.com/luke11brown/LXR-Perf-Tool/weather-data/data/weather.json";
       const owner = match[1];
       const project = window.location.pathname.split("/").filter(Boolean)[0] || `${owner}.github.io`;
       return `https://raw.githubusercontent.com/${owner}/${project}/weather-data/data/weather.json`;
     }
 
-    async function fetchWeatherSnapshot(cacheVersion) {
-      const githubUrl = githubWeatherSnapshotUrl();
-      const urls = [githubUrl ? `${githubUrl}?v=${cacheVersion}` : "", `./data/weather.json?v=${cacheVersion}`].filter(Boolean);
-      let lastError = null;
-      for (const url of urls) {
-        try {
-          const response = await fetch(url, { cache: "no-store" });
-          if (!response.ok) throw new Error(`weather snapshot fetch failed: ${response.status}`);
-          return await response.json();
-        } catch (err) {
-          lastError = err;
-        }
+    // A snapshot can retain an older product even when generatedAt is recent.
+    function readReport(product, station, raw, source, fetchedAt) {
+      const text = String(raw || "").trim().replace(/\s+/g, " ").toUpperCase();
+      const header = text.match(/^(?:(TAF|METAR|SPECI) )?(?:(?:COR|AMD) )?([A-Z0-9]{4}) (\d{6}Z)\b/);
+      if (!header || (station && header[2] !== station) || /\b(NIL|CNL)\b/.test(text)) {
+        throw new Error("Missing or mismatched station report");
       }
-      throw lastError || new Error("No weather snapshot URL is available");
-    }
-
-    function loadWeatherSnapshot() {
-      const now = Date.now();
-      if (!weatherSnapshotPromise || now - weatherSnapshotLoadedAt >= WEATHER_CACHE_TTL_MS) {
-        weatherSnapshotLoadedAt = now;
-        const cacheVersion = Math.floor(now / WEATHER_CACHE_TTL_MS);
-        weatherSnapshotPromise = fetchWeatherSnapshot(cacheVersion)
-          .catch(err => {
-            console.warn("Could not load weather snapshot:", err);
-            return { generatedAt: null, stations: {} };
-          });
+      if ((text.match(/\b\d{6}Z\b/g) || []).length !== 1) throw new Error("Paste one report at a time");
+      const forecast = product === "taf";
+      if (forecast !== /\b\d{4}\/\d{4}\b/.test(text) || (!forecast && header[1] === "TAF")) {
+        throw new Error("Wrong report type");
       }
-      return weatherSnapshotPromise;
-    }
-
-    async function weatherSnapshotText(product, station) {
-      const snapshot = await loadWeatherSnapshot();
-      const report = snapshot?.stations?.[station]?.[product];
-      return typeof report?.raw === "string" && report.raw.trim() ? report.raw.trim() : "";
-    }
-
-    function extractRawWeatherFromJson(text, product) {
-      const data = JSON.parse(text);
-      const reports = Array.isArray(data) ? data : [data];
-      const rawKeys = product === "taf"
-        ? ["rawTAF", "rawTaf", "raw_text", "rawText", "raw"]
-        : ["rawOb", "rawMETAR", "rawMetar", "raw_text", "rawText", "raw"];
-      for (const report of reports) {
-        for (const key of rawKeys) {
-          if (typeof report?.[key] === "string" && report[key].trim()) return report[key].trim();
-        }
+      const reference = fetchedAt ? new Date(fetchedAt) : new Date();
+      if (!Number.isFinite(reference.getTime()) || reference > new Date()) throw new Error("Invalid snapshot time");
+      const issue = parseMetarTimestamp(header[3], reference);
+      if (!issue || formatUtcDayHm(issue) + "Z" !== header[3] || issue > new Date() ||
+          Date.now() - issue > (forecast ? 36 * 60 : METAR_STALE_MINUTES) * 60000) {
+        throw new Error("Stale or invalid report time");
       }
-      throw new Error("JSON response did not include raw weather text");
+      const parsed = forecast ? parseTaf(text) : parseMetar(text);
+      if (parsed.windDir && Number(parsed.windDir) > 360) throw new Error("Invalid wind direction");
+      if (!forecast && !parsed.windDir && !parsed.qnh && parsed.visibilityM === null) {
+        throw new Error("Unrecognised METAR");
+      }
+      if (forecast && (parsed.validTo <= new Date() || parsed.validTo - issue > 48 * 3600000 ||
+          parsed.validTo - parsed.validFrom > 36 * 3600000)) {
+        throw new Error("Expired or invalid TAF");
+      }
+      return { ...parsed, station: header[2], source };
     }
 
-    function extractLatestTac(text, product, station) {
-      const normalizedProduct = product.toUpperCase();
-      const normalizedStation = station.toUpperCase();
-      const candidates = String(text || "")
-        .split(/\r?\n/)
-        .map(line => line.trim().replace(/\s+/g, " "))
-        .filter(line => line.includes(normalizedStation));
-      const productLines = normalizedProduct === "METAR"
-        ? candidates.filter(line => !line.startsWith("TAF"))
-        : candidates.filter(line => line.startsWith(normalizedProduct));
-      return (productLines[productLines.length - 1] || candidates[candidates.length - 1] || "").trim();
-    }
-
-    function rawTextSource(label, url, delayMs = 0, parseText = text => text) {
-      return { label, url, delayMs, parseText };
-    }
-
-    function jsonSource(label, url, product, delayMs = 0) {
-      return { label, url, delayMs, parseText: text => extractRawWeatherFromJson(text, product) };
-    }
-
-    function proxiedSources(label, url, parseText, delayMs) {
-      const encodedUrl = encodeURIComponent(url);
-      return [
-        { label: `AllOrigins ${label}`, url: `https://api.allorigins.win/raw?url=${encodedUrl}`, delayMs, parseText },
-        { label: `CodeTabs ${label}`, url: `https://api.codetabs.com/v1/proxy?quest=${encodedUrl}`, delayMs, parseText },
-      ];
-    }
-
-    function noaaFetchSources(product, station) {
-      const combinedParams = new URLSearchParams({ ids: station, hours: "0", sep: "true", taf: "true" });
-      const rawParams = new URLSearchParams({ ids: station, hours: "0", format: "raw" });
-      const jsonParams = new URLSearchParams({ ids: station, hours: "0", format: "json" });
-      const combinedUrl = `https://aviationweather.gov/api/data/metar?${combinedParams.toString()}`;
-      const rawUrl = `https://aviationweather.gov/api/data/${product}?${rawParams.toString()}`;
-      const jsonUrl = `https://aviationweather.gov/api/data/${product}?${jsonParams.toString()}`;
-      const directSources = [
-        rawTextSource("AviationWeather combined", combinedUrl, 0, text => extractLatestTac(text, product, station)),
-        rawTextSource("AviationWeather raw", rawUrl),
-        jsonSource("AviationWeather JSON", jsonUrl, product),
-      ];
-      return directSources.flatMap(source => [
-        source,
-        ...proxiedSources(source.label, source.url, source.parseText, WEATHER_PROXY_STAGGER_MS),
-      ]);
-    }
-
-    function isAbortError(err) {
-      return err?.name === "AbortError" || /abort/i.test(err?.message || "");
-    }
-
-    function sourceErrorMessage(sourceLabel, err) {
-      if (!err) return `${sourceLabel} failed`;
-      const message = err.message || String(err);
-      return message.includes(sourceLabel) ? message : `${sourceLabel}: ${message}`;
-    }
-
-    async function fetchFirstSuccessfulSource(sources, timeoutMs, label) {
+    async function getWeatherJson(url) {
       const controller = new AbortController();
-      let timedOut = false;
-      const timeout = window.setTimeout(() => {
-        timedOut = true;
-        controller.abort();
-      }, timeoutMs);
-      const errors = [];
-      let pending = sources.length;
-      let settled = false;
-
+      const timer = setTimeout(() => controller.abort(), 4500);
       try {
-        return await new Promise((resolve, reject) => {
-          const rejectIfDone = () => {
-            if (!settled && pending === 0) {
-              settled = true;
-              window.clearTimeout(timeout);
-              reject(new Error(timedOut ? `${label} request timed out after ${Math.round(timeoutMs / 1000)} seconds` : (errors[errors.length - 1] || `${label} request failed`)));
-            }
-          };
-
-          sources.forEach(({ label: sourceLabel, url, delayMs = 0 }) => {
-            window.setTimeout(() => {
-              if (settled) {
-                pending -= 1;
-                rejectIfDone();
-                return;
-              }
-
-              fetch(url, { cache: "no-store", signal: controller.signal })
-                .then(response => {
-                  if (response.ok) return response.text();
-                  throw new Error(response.status === 204
-                    ? `${sourceLabel} returned no ${label} data`
-                    : `${sourceLabel} returned ${response.status}`);
-                })
-                .then(text => parseText(text))
-                .then(text => {
-                  if (!String(text || "").trim()) throw new Error(`${sourceLabel} returned empty ${label} data`);
-                  if (!settled) {
-                    settled = true;
-                    window.clearTimeout(timeout);
-                    resolve(text);
-                  }
-                })
-                .catch(err => {
-                  if (!settled && !(timedOut && isAbortError(err))) errors.push(sourceErrorMessage(sourceLabel, err));
-                })
-                .finally(() => {
-                  pending -= 1;
-                  rejectIfDone();
-                });
-            }, delayMs);
-          });
-        });
+        const response = await fetch(url, { cache: "no-store", signal: controller.signal });
+        if (!response.ok) throw new Error("Weather HTTP " + response.status);
+        return await response.json();
       } finally {
-        window.clearTimeout(timeout);
+        clearTimeout(timer);
       }
     }
 
-    async function fetchNoaaStationText(product, station, label) {
-      const normalizedStation = station.trim().toUpperCase();
-      const cacheKey = `${product}:${normalizedStation}`;
-      const cached = weatherFetchCache.get(cacheKey);
-      if (cached && Date.now() - cached.fetchedAt < WEATHER_CACHE_TTL_MS) return cached.text;
-
-      const snapshotText = await weatherSnapshotText(product, normalizedStation);
-      if (snapshotText) {
-        weatherFetchCache.set(cacheKey, { text: snapshotText, fetchedAt: Date.now() });
-        return snapshotText;
+    async function requestWeather(product, station) {
+      const paths = [githubWeatherSnapshotUrl(), "./data/weather.json"].filter(Boolean);
+      for (const path of paths) {
+        try {
+          const url = path + "?v=" + Math.floor(Date.now() / 60000);
+          const snapshot = await getWeatherJson(url);
+          const report = snapshot.stations?.[station]?.[product];
+          if (report?.raw && report.fetchedAt) {
+            return readReport(product, station, report.raw, "Snapshot", report.fetchedAt);
+          }
+        } catch (error) {
+          console.warn("Weather snapshot unavailable:", error.message);
+        }
       }
 
-      const text = await fetchFirstSuccessfulSource(noaaFetchSources(product, normalizedStation), WEATHER_FETCH_TIMEOUT_MS, label);
-      weatherFetchCache.set(cacheKey, { text, fetchedAt: Date.now() });
-      return text;
+      // Some browsers block cross-origin requests. Never relay through public proxies.
+      const params = new URLSearchParams({ ids: station, format: "json" });
+      if (product === "metar") params.set("hours", "0");
+      const reports = await getWeatherJson(`https://aviationweather.gov/api/data/${product}?${params}`);
+      const candidates = [];
+      for (const item of reports) {
+        try {
+          const raw = product === "taf" ? item.rawTAF || item.rawTaf : item.rawOb || item.rawMETAR;
+          candidates.push(readReport(product, station, raw, "AviationWeather"));
+        } catch { /* Ignore stale and mismatched candidates. */ }
+      }
+      const time = item => item.issuedAt || item.observedAt;
+      if (!candidates.length) throw new Error("No current report");
+      return candidates.sort((a, b) => time(b) - time(a))[0];
     }
 
-    async function fetchTafForStation(station) {
-      const normalizedStation = station.trim().toUpperCase();
-      const text = await fetchNoaaStationText("taf", normalizedStation, "TAF");
-      const lines = text.trim().split(/\r?\n/).filter(Boolean);
-      const rawTaf = lines.slice(1).join(" ") || lines[0] || "";
-      if (!rawTaf.includes(normalizedStation)) throw new Error("No TAF found for station");
-      return parseTaf(rawTaf);
+    function weatherControls(target) {
+      const arrival = target === "arrival";
+      const panel = document.getElementById(arrival ? "tab-landing" : "tab-takeoff");
+      const runway = arrival ? getArrivalRunwayForVisuals() : getSelectedRunway("savedRunwaySelect");
+      return {
+        arrival, panel, station: getMetarStationFromRunway(runway), airport: getRunwayIcao(runway),
+        metar: panel.querySelector(".report"), taf: panel.querySelectorAll(".report")[1],
+      };
     }
 
-    async function fetchMetarForStation(station) {
-      const normalizedStation = station.trim().toUpperCase();
-      const text = await fetchNoaaStationText("metar", normalizedStation, "METAR");
-      const lines = text.trim().split(/\r?\n/).filter(Boolean);
-      const rawMetar = lines[lines.length - 1] || "";
-      if (!rawMetar.includes(normalizedStation)) throw new Error("No recent METAR found for station");
-      return parseMetar(rawMetar, lines[0]);
+    function resetWeather(target) {
+      weatherRequestGeneration[target]++;
+      const controls = weatherControls(target);
+      if (controls.metar.hasChildNodes() || controls.panel.dataset.weatherEdited) {
+        controls.metar.textContent = "Weather inputs retained. Verify for this runway.";
+      }
+      controls.taf.replaceChildren();
+      for (const btn of controls.panel.querySelectorAll(".wx-actions button")) btn.disabled = false;
+      if (controls.arrival) arrivalMetar = arrivalTaf = null;
+      else departureMetar = departureTaf = null;
     }
 
-    function applyMetarToFields(metar, target) {
-      const ids = target === "arrival"
-        ? { qnh: "arrQnh", oat: "arrOat", windDir: "arrWindDir", windSpd: "arrWindSpd" }
-        : { qnh: "qnh", oat: "oat", windDir: "windDir", windSpd: "windSpd" };
-
-      if (metar.qnh !== null) document.getElementById(ids.qnh).value = metar.qnh;
-      if (metar.oat !== null) document.getElementById(ids.oat).value = metar.oat;
-      if (metar.windDir) document.getElementById(ids.windDir).value = metar.windDir;
-      if (metar.windSpeed !== null) document.getElementById(ids.windSpd).value = metar.windSpeed;
+    function displayReport(target, product, report) {
+      const { arrival, airport, metar, taf } = weatherControls(target);
+      const prefix = report.source + " · " + report.raw;
+      const proxy = airport && report.station !== airport;
+      report.proxy = !!proxy;
+      if (product === "taf") {
+        if (arrival) arrivalTaf = report;
+        else departureTaf = report;
+        taf.textContent = prefix + (proxy ? " · Regional proxy" : "") + " · See Weather for minima.";
+      } else {
+        if (arrival) arrivalMetar = report;
+        else departureMetar = report;
+        metar.textContent = prefix + " · ";
+        const ageLabel = document.createElement("span");
+        ageLabel.textContent = formatMetarAge(getMetarAgeMinutes(report.observedAt));
+        metar.append(ageLabel);
+        if (proxy) {
+          metar.append(" · Regional only. Enter local conditions.");
+        } else if ([report.qnh, report.oat, report.windDir, report.windSpeed].includes(null)) {
+          metar.append(" · Incomplete. Enter conditions manually.");
+        } else {
+          const apply = document.createElement("button");
+          apply.textContent = "Use METAR conditions";
+          apply.onclick = () => {
+            if (Date.now() - report.observedAt > METAR_STALE_MINUTES * 60000) {
+              metar.textContent = "Stale METAR. Fetch again.";
+              return;
+            }
+            const ids = arrival ? ["arrQnh", "arrOat", "arrWindDir", "arrWindSpd"] : ["qnh", "oat", "windDir", "windSpd"];
+            const values = [report.qnh, report.oat, report.windDir, report.windSpeed];
+            ids.forEach((id, i) => {
+              const input = document.getElementById(id);
+              input.value = values[i];
+              input.setCustomValidity("");
+            });
+            metar.closest(".flight").dataset.weatherEdited = "true";
+            apply.replaceWith(" · Applied at " + formatUtcHm(new Date()) + "Z. Verify wind and gusts.");
+            calculateAll();
+          };
+          metar.append(apply);
+        }
+      }
+      calculateAll();
     }
 
-    function setWeatherButtonMode(button, product, mode) {
-      button.dataset.weatherMode = mode;
-      button.textContent = `${mode === "paste" ? "Paste" : "Fetch"} ${product}`;
-    }
-
-    function resetWeatherButtonModes(target) {
-      const isArrival = target === "arrival";
-      weatherRequestGeneration[target] += 1;
-      const metarButton = document.getElementById(isArrival ? "fetchArrivalMetarBtn" : "fetchMetarBtn");
-      const tafButton = document.getElementById(isArrival ? "fetchArrivalTafBtn" : "fetchTafBtn");
-      metarButton.disabled = false;
-      tafButton.disabled = false;
-      setWeatherButtonMode(metarButton, "METAR", "fetch");
-      setWeatherButtonMode(tafButton, "TAF", "fetch");
+    function refreshReportAges() {
+      const reports = [
+        ["departure", departureMetar, departureTaf],
+        ["arrival", arrivalMetar, arrivalTaf],
+      ];
+      for (const [target, observation, forecast] of reports) {
+        const { metar, taf } = weatherControls(target);
+        if (observation) {
+          const age = metar.querySelector("span");
+          if (age) age.textContent = formatMetarAge(getMetarAgeMinutes(observation.observedAt));
+          if (age && Date.now() - observation.observedAt > METAR_STALE_MINUTES * 60000) {
+            metar.textContent = "Stale METAR. Inputs retained. Verify local conditions.";
+            calculateAll();
+          }
+        }
+        if (forecast && forecast.validTo <= new Date() && taf.textContent.includes(forecast.raw)) {
+          taf.textContent = "TAF expired. Fetch again.";
+          calculateAll();
+        }
+      }
     }
 
     function initializeWeatherButtons() {
-      ["pasteMetarBtn", "pasteTafBtn", "pasteArrivalMetarBtn", "pasteArrivalTafBtn"]
-        .forEach(id => document.getElementById(id)?.remove());
-      resetWeatherButtonModes("departure");
-      resetWeatherButtonModes("arrival");
-    }
-
-    async function fetchAndApplyMetar(target) {
-      const isArrival = target === "arrival";
-      const requestGeneration = weatherRequestGeneration[target];
-      const status = document.getElementById(isArrival ? "arrivalMetarStatus" : "metarStatus");
-      const button = document.getElementById(isArrival ? "fetchArrivalMetarBtn" : "fetchMetarBtn");
-      const runway = isArrival ? getSelectedRunway("arrivalRunwaySelect") : getSelectedRunway("savedRunwaySelect");
-      const station = getMetarStationFromRunway(runway);
-      const runwayIcao = getRunwayIcao(runway);
-      const stationLabel = runwayIcao && runwayIcao !== station ? `${station} for ${runwayIcao}` : station;
-
-      if (!station) {
-        status.textContent = isArrival
-          ? "Select an arrival runway preset with an ICAO station first."
-          : "Select a runway preset with an ICAO station first.";
-        return;
-      }
-
-      if (isArrival) {
-        arrivalUsesDepartureRunway = false;
-        updateArrivalWeatherControls();
-      }
-
-      button.disabled = true;
-      status.textContent = `Fetching ${stationLabel} METAR from NOAA...`;
-      try {
-        const metar = await fetchMetarForStation(station);
-        if (requestGeneration !== weatherRequestGeneration[target]) return;
-        if (isArrival) arrivalMetar = metar;
-        else departureMetar = metar;
-        applyMetarToFields(metar, target);
-        if (!isArrival && arrivalUsesDepartureRunway) copyDepartureWeatherToArrival();
-        calculateAll();
-        const ageMinutes = getMetarAgeMinutes(metar.observedAt);
-        const staleText = ageMinutes !== null && ageMinutes > METAR_STALE_MINUTES ? " STALE - verify before use." : "";
-        status.textContent = `${stationLabel} METAR applied (${formatMetarAge(ageMinutes)}).${staleText} ${metar.raw}`;
-        setWeatherButtonMode(button, "METAR", "fetch");
-      } catch (err) {
-        if (requestGeneration !== weatherRequestGeneration[target]) return;
-        status.textContent = `Could not fetch ${stationLabel} METAR: ${err.message}. Paste a raw METAR instead.`;
-        setWeatherButtonMode(button, "METAR", "paste");
-      } finally {
-        if (requestGeneration === weatherRequestGeneration[target]) button.disabled = false;
-      }
-    }
-
-    function pasteAndApplyMetar(target) {
-      const isArrival = target === "arrival";
-      const status = document.getElementById(isArrival ? "arrivalMetarStatus" : "metarStatus");
-      const button = document.getElementById(isArrival ? "fetchArrivalMetarBtn" : "fetchMetarBtn");
-      const rawMetar = window.prompt("Paste the raw METAR report:");
-      if (!rawMetar || !rawMetar.trim()) return;
-      try {
-        const metar = parseMetar(rawMetar);
-        if (isArrival) arrivalMetar = metar;
-        else departureMetar = metar;
-        applyMetarToFields(metar, target);
-        if (!isArrival && arrivalUsesDepartureRunway) copyDepartureWeatherToArrival();
-        calculateAll();
-        status.textContent = `Pasted METAR applied. ${metar.raw}`;
-        setWeatherButtonMode(button, "METAR", "fetch");
-      } catch (err) {
-        status.textContent = `Could not parse pasted METAR: ${err.message}`;
-      }
-    }
-
-    function pasteAndAssessTaf(target) {
-      const isArrival = target === "arrival";
-      const status = document.getElementById(isArrival ? "arrivalTafStatus" : "tafStatus");
-      const button = document.getElementById(isArrival ? "fetchArrivalTafBtn" : "fetchTafBtn");
-      const rawTaf = window.prompt("Paste the raw TAF report:");
-      if (!rawTaf || !rawTaf.trim()) return;
-      try {
-        const taf = parseTaf(rawTaf);
-        if (isArrival) arrivalTaf = taf;
-        else departureTaf = taf;
-        calculateAll();
-        const validityText = taf.validFrom && taf.validTo
-          ? `valid ${formatUtcDayHm(taf.validFrom)}/${formatUtcDayHm(taf.validTo)}`
-          : "validity unknown";
-        const issuedText = taf.issuedAt ? `issued ${formatUtcHm(taf.issuedAt)}, ` : "";
-        status.textContent = `Pasted TAF applied (${issuedText}${validityText}). ${taf.raw}`;
-        setWeatherButtonMode(button, "TAF", "fetch");
-      } catch (err) {
-        if (isArrival) arrivalTaf = null;
-        else departureTaf = null;
-        calculateAll();
-        status.textContent = `Could not parse pasted TAF: ${err.message}`;
-      }
-    }
-
-    async function fetchAndAssessTaf(target) {
-      const isArrival = target === "arrival";
-      const requestGeneration = weatherRequestGeneration[target];
-      const status = document.getElementById(isArrival ? "arrivalTafStatus" : "tafStatus");
-      const button = document.getElementById(isArrival ? "fetchArrivalTafBtn" : "fetchTafBtn");
-      const runway = isArrival
-        ? getArrivalRunwayForVisuals() || getSelectedRunway("arrivalRunwaySelect") || getSelectedRunway("savedRunwaySelect")
-        : getSelectedRunway("savedRunwaySelect");
-      const station = getMetarStationFromRunway(runway);
-      const runwayIcao = getRunwayIcao(runway);
-      const stationLabel = runwayIcao && runwayIcao !== station ? `${station} for ${runwayIcao}` : station;
-
-      if (!station) {
-        status.textContent = isArrival
-          ? "Select an arrival runway preset with an ICAO station first."
-          : "Select a runway preset with an ICAO station first.";
-        return;
-      }
-
-      button.disabled = true;
-      status.textContent = `Fetching ${stationLabel} TAF from NOAA...`;
-      try {
-        const taf = await fetchTafForStation(station);
-        if (requestGeneration !== weatherRequestGeneration[target]) return;
-        if (isArrival) arrivalTaf = taf;
-        else departureTaf = taf;
-        calculateAll();
-        const expired = taf.validTo instanceof Date && taf.validTo <= new Date();
-        const validityText = taf.validFrom && taf.validTo
-          ? `valid ${formatUtcDayHm(taf.validFrom)}/${formatUtcDayHm(taf.validTo)}`
-          : "validity unknown";
-        const issuedText = taf.issuedAt ? `issued ${formatUtcHm(taf.issuedAt)}, ` : "";
-        const cautionText = expired ? " EXPIRED - do not use for current planning." : "";
-        status.textContent = `${stationLabel} TAF applied (${issuedText}${validityText}).${cautionText} ${taf.raw}`;
-        setWeatherButtonMode(button, "TAF", "fetch");
-      } catch (err) {
-        if (requestGeneration !== weatherRequestGeneration[target]) return;
-        if (isArrival) arrivalTaf = null;
-        else departureTaf = null;
-        calculateAll();
-        status.textContent = `Could not fetch ${stationLabel} TAF: ${err.message}. Paste a raw TAF instead.`;
-        setWeatherButtonMode(button, "TAF", "paste");
-      } finally {
-        if (requestGeneration === weatherRequestGeneration[target]) button.disabled = false;
+      window.setInterval(refreshReportAges, 60000);
+      document.addEventListener("visibilitychange", refreshReportAges);
+      for (const target of ["departure", "arrival"]) {
+        const { panel } = weatherControls(target);
+        for (const button of panel.querySelectorAll(".wx-actions button:not(.paste)")) {
+          const product = button.id.includes("Metar") ? "metar" : "taf";
+          button.onclick = async () => {
+            const controls = weatherControls(target);
+            const generation = weatherRequestGeneration[target];
+            const status = controls[product];
+            status.textContent = "Fetching " + controls.station + " " + product.toUpperCase() + "…";
+            button.disabled = true;
+            panel.querySelector(".paste").disabled = true;
+            try {
+              const report = await requestWeather(product, controls.station);
+              if (generation === weatherRequestGeneration[target]) displayReport(target, product, report);
+            } catch {
+              if (generation !== weatherRequestGeneration[target]) return;
+              if (product === "metar") {
+                if (controls.arrival) arrivalMetar = null;
+                else departureMetar = null;
+              } else if (controls.arrival) arrivalTaf = null;
+              else departureTaf = null;
+              status.textContent = "No current " + controls.station + " " + product.toUpperCase() +
+                ". Inputs unchanged. Retry or paste a verified report.";
+              calculateAll();
+            } finally {
+              if (generation === weatherRequestGeneration[target]) {
+                button.disabled = false;
+                panel.querySelector(".paste").disabled = !!panel.querySelector(".wx-actions button:not(.paste):disabled");
+              }
+            }
+          };
+        }
+        panel.querySelector(".paste").onclick = () => {
+          const raw = window.prompt("Paste a current METAR or TAF from your briefing:");
+          if (!raw?.trim()) return;
+          const controls = weatherControls(target);
+          const product = /^(?:TAF\b)|\b\d{4}\/\d{4}\b/i.test(raw.trim()) ? "taf" : "metar";
+          try {
+            const report = readReport(product, controls.station, raw, "Pasted");
+            displayReport(target, product, report);
+          } catch (error) {
+            window.alert(error.message + ". Check station, time and report type.");
+          }
+        };
       }
     }
 
@@ -1222,8 +1153,8 @@
       const phaseLabel = isArrivalPhase ? "arrival" : "departure";
 
       if (!statusEl || !detailEl) return { ok: true, text: "OM-C weather minima not displayed." };
-      if (!metar) {
-        const text = `OM-C weather minima not assessed - fetch a ${phaseLabel} METAR first.`;
+      if (!metar || metar.proxy || Date.now() - metar.observedAt > METAR_STALE_MINUTES * 60000) {
+        const text = metar?.proxy ? "Regional proxy only. Verify local weather minima." : `OM-C weather minima not assessed - fetch a ${phaseLabel} METAR first.`;
         statusEl.textContent = text;
         statusEl.className = "res-main summary-line-warn";
         detailEl.textContent = `Visibility/cloud ceiling are parsed from the fetched METAR; wind checks use the editable wind fields. Limits: ${selectedOmCWeatherLimitsText()}.`;
@@ -1322,8 +1253,8 @@
       const statusEl = document.getElementById(isArrival ? "arrTafMinimaStatus" : "depTafMinimaStatus");
       const detailEl = document.getElementById(isArrival ? "arrTafMinimaDetail" : "depTafMinimaDetail");
       if (!statusEl || !detailEl) return { ok: true, assessed: false, text: "" };
-      if (!taf) {
-        const text = "TAF not assessed.";
+      if (!taf || taf.proxy || taf.validTo <= new Date()) {
+        const text = taf?.proxy ? "Regional proxy only. Verify local forecast." : "TAF not assessed.";
         statusEl.textContent = text;
         statusEl.className = "res-main summary-line-warn";
         detailEl.textContent = `Fetch a ${phase} TAF to review forecast OM-C minima concerns over the next ${TAF_ADVISORY_HOURS} hours. Limits: ${selectedOmCWeatherLimitsText()}.`;
@@ -1602,6 +1533,7 @@
         tension: 0,
       };
 
+      document.getElementById("chartNotice").hidden = true;
       cgChart = new Chart(ctx, {
         type: "line",
         data: {
@@ -1811,15 +1743,20 @@
       const oat = parseFloat(document.getElementById("oat").value) || 0;
       if (arrivalUsesDepartureRunway) copyDepartureToArrival();
       updateArrivalWeatherControls();
-      if (arrivalUsesDepartureRunway) copyDepartureWeatherToArrival();
       const surface = currentSurfaceKey("surface", false);
       const surfaceCfg = GRASS_FACTORS[surface] || GRASS_FACTORS.hard_dry;
       const arrSurface = currentSurfaceKey("arrSurface", true);
       const arrSurfaceCfg = GRASS_FACTORS[arrSurface] || GRASS_FACTORS.hard_dry;
       const usingWet = !!arrSurfaceCfg.wetLanding;
-      const runwayTora = parseFloat(document.getElementById("runwayTora").value) || 1;
-      const runwayToda = parseFloat(document.getElementById("runwayToda").value) || 1;
-      const runwayAsda = parseFloat(document.getElementById("runwayAsda").value) || 1;
+      const fullTora = Number(getValue("runwayTora")) || 1;
+      for (const id of ["runwayToda", "runwayAsda"]) {
+        const input = document.getElementById(id);
+        input.setCustomValidity(Number(input.value) < fullTora ? "Available distance must be at least TORA." : "");
+      }
+      const depIntersection = getSelectedDepartureIntersection();
+      const runwayTora = depIntersection?.tora ?? fullTora;
+      const runwayToda = depIntersection ? depIntersection.toda ?? runwayTora : Number(getValue("runwayToda")) || 1;
+      const runwayAsda = depIntersection ? depIntersection.asda ?? runwayTora : Number(getValue("runwayAsda")) || 1;
       const depRunwayLda = parseFloat(document.getElementById("runwayLda").value) || runwayTora;
       const runwayLda = parseFloat(document.getElementById("arrLda").value) || 1;
       const pa = fieldElev + (1013.25 - qnh) * 30;
@@ -1829,9 +1766,9 @@
       document.getElementById("pa").value = round(pa, 0);
       document.getElementById("isaDev").value = round(isaDev, 1);
 
-      const arrFieldElev = parseFloat(document.getElementById("arrFieldElev").value) || fieldElev;
+      const arrFieldElev = Number(getValue("arrFieldElev"));
       const arrQnh = parseFloat(document.getElementById("arrQnh").value) || qnh;
-      const arrOat = parseFloat(document.getElementById("arrOat").value) || oat;
+      const arrOat = Number(getValue("arrOat"));
       const arrPa = arrFieldElev + (1013.25 - arrQnh) * 30;
       const arrIsaTemp = 15 - 2 * (arrPa / 1000);
       const arrIsaDev = arrOat - arrIsaTemp;
@@ -1839,7 +1776,7 @@
       document.getElementById("arrIsaDev").value = round(arrIsaDev, 1);
 
       const rwHeading = parseFloat(document.getElementById("rwHeading").value) || 0;
-      const arrHeading = parseFloat(document.getElementById("arrHeading").value) || rwHeading;
+      const arrHeading = Number(getValue("arrHeading"));
       const windDirRaw = String(document.getElementById("windDir").value || "").trim().toUpperCase();
       const parsedWindDir = parseFloat(windDirRaw);
       const windSpd = parseFloat(document.getElementById("windSpd").value) || 0;
@@ -1863,9 +1800,6 @@
 
       const depWindComponentsEl = document.getElementById("depWindComponents");
       const arrWindComponentsEl = document.getElementById("arrWindComponents");
-      const depWindLimitWarn = document.getElementById("depWindLimitWarn");
-      const arrWindLimitWarn = document.getElementById("arrWindLimitWarn");
-
       const headStr =
         headwind >= 0
           ? `Headwind ${round(headwind, 1)} kt`
@@ -1885,14 +1819,14 @@
       if (depWindComponentsEl) {
         depWindComponentsEl.innerHTML = `
           <div>${headStr}, ${xwStr}</div>
-          <div>${formatAccountableWind(performanceHeadwind)} used for AFM correction per OM-C</div>
+          <div>${formatAccountableWind(performanceHeadwind)}</div>
           <div>${depXwNote}</div>
         `;
       }
       if (arrWindComponentsEl) {
         arrWindComponentsEl.innerHTML = `
           <div>${arrHeadStr}, ${arrXwStr}</div>
-          <div>${formatAccountableWind(arrPerformanceHeadwind)} used for AFM correction per OM-C</div>
+          <div>${formatAccountableWind(arrPerformanceHeadwind)}</div>
           <div>${arrXwNote}</div>
         `;
       }
@@ -1920,18 +1854,6 @@
       if (performanceHeadwind > WIND_FACTOR_LIMIT_HEAD) depWindWarnings.push(`Accountable headwind correction is capped at ${WIND_FACTOR_LIMIT_HEAD} kt for chart validity.`);
       if (arrPerformanceHeadwind > WIND_FACTOR_LIMIT_HEAD) arrWindWarnings.push(`Accountable headwind correction is capped at ${WIND_FACTOR_LIMIT_HEAD} kt for chart validity.`);
 
-      function setPhaseWindWarning(el, warnings) {
-        if (!el) return;
-        if (warnings.length > 0) {
-          el.style.display = "block";
-          el.textContent = warnings.join(" ");
-        } else {
-          el.style.display = "none";
-          el.textContent = "";
-        }
-      }
-      setPhaseWindWarning(depWindLimitWarn, depWindWarnings);
-      setPhaseWindWarning(arrWindLimitWarn, arrWindWarnings);
       const depWeatherMinima = assessWeatherMinima({
         phase: "departure",
         metar: departureMetar,
@@ -1940,11 +1862,11 @@
       });
       const arrWeatherMinima = assessWeatherMinima({
         phase: "arrival",
-        metar: arrivalMetar || (arrivalUsesDepartureRunway ? departureMetar : null),
+        metar: arrivalUsesDepartureRunway ? departureMetar : arrivalMetar,
         windSpd: arrWindSpd,
         crosswind: arrCrosswind,
       });
-      const effectiveArrivalTaf = arrivalTaf || (arrivalUsesDepartureRunway ? departureTaf : null);
+      const effectiveArrivalTaf = arrivalUsesDepartureRunway ? departureTaf : arrivalTaf;
       const depTafAssessment = assessTafAdvisory({ phase: "departure", taf: departureTaf, runwayHeading: rwHeading });
       const arrTafAssessment = assessTafAdvisory({ phase: "arrival", taf: effectiveArrivalTaf, runwayHeading: arrHeading });
 
@@ -1972,14 +1894,14 @@
       const ldgDistWet = ldgDistWetNoWind * windCorrectionFactor("landing_distance", arrPerformanceHeadwind);
       const activeLdgDist = usingWet ? ldgDistWet : ldgDistDry;
 
-      document.getElementById("toRun").textContent = round(toRun, 0);
-      document.getElementById("toDist").textContent = round(toDist, 0);
+      document.getElementById("toRun").textContent = Math.ceil(toRun);
+      document.getElementById("toDist").textContent = Math.ceil(toDist);
       const ldgRunEl = document.getElementById("ldgRun");
       if (ldgRunEl) ldgRunEl.textContent = round(usingWet ? ldgRunWet : ldgRunDry, 0);
       const ldgDistEl = document.getElementById("ldgDist");
-      if (ldgDistEl) ldgDistEl.textContent = round(activeLdgDist, 0);
-      document.getElementById("ldgDistDry").textContent = round(ldgDistDry, 0);
-      document.getElementById("ldgDistWet").textContent = round(ldgDistWet, 0);
+      if (ldgDistEl) ldgDistEl.textContent = Math.ceil(activeLdgDist);
+      document.getElementById("ldgDistDry").textContent = Math.ceil(ldgDistDry);
+      document.getElementById("ldgDistWet").textContent = Math.ceil(ldgDistWet);
 
       const roc = interpRoc(pa, isaDev);
       document.getElementById("roc").textContent = round(roc, 0);
@@ -1993,13 +1915,13 @@
       const reqLdaDry = ldgDistDry / 0.7;        // LDR dry (OM-C): AFM LDR dry must fit in 70% LDA
       const reqLdaWet = ldgDistWet * 1.15 / 0.7; // LDR wet (OM-C): wet factor before 70% LDA check
 
-      document.getElementById("reqTora125").textContent = round(reqTora125, 0);
-      document.getElementById("reqToraRun").textContent = round(reqToraRun, 0);
-      document.getElementById("reqToda115").textContent = round(reqToda115, 0);
-      document.getElementById("reqAsda130").textContent = round(reqAsda130, 0);
+      document.getElementById("reqTora125").textContent = Math.ceil(reqTora125);
+      document.getElementById("reqToraRun").textContent = Math.ceil(reqToraRun);
+      document.getElementById("reqToda115").textContent = Math.ceil(reqToda115);
+      document.getElementById("reqAsda130").textContent = Math.ceil(reqAsda130);
 
-      document.getElementById("reqLdaDry").textContent = round(reqLdaDry, 0);
-      document.getElementById("reqLdaWet").textContent = round(reqLdaWet, 0);
+      document.getElementById("reqLdaDry").textContent = Math.ceil(reqLdaDry);
+      document.getElementById("reqLdaWet").textContent = Math.ceil(reqLdaWet);
 
       function statusSpan(elId, ok) {
         const el = document.getElementById(elId);
@@ -2084,22 +2006,16 @@
       const landingBarWidth = landingBar?.clientWidth || 1;
       const todrBarVal = declaredStopwayOrClearway ? reqToda115 : toDist;
       const asdrBarVal = declaredStopwayOrClearway ? reqAsda130 : 0;
-      const depIntersection = getSelectedDepartureIntersection();
       const depIntersectionLabel = depIntersection?.label || depIntersection?.id || "Intersection";
-      const depIntersectionStart = depIntersection
-        ? Math.max(0, runwayTora - (Number(depIntersection.tora) || runwayTora))
-        : 0;
-      const depVisualTora = depIntersection ? Number(depIntersection.tora) || runwayTora : runwayTora;
-      const depVisualToda = depIntersection ? Number(depIntersection.toda) || depVisualTora : runwayToda;
-      const depVisualAsda = depIntersection ? Number(depIntersection.asda) || depVisualTora : runwayAsda;
-      const depVisualToraEnd = depIntersectionStart + depVisualTora;
-      const depVisualTodaEnd = depIntersectionStart + depVisualToda;
-      const depVisualAsdaEnd = depIntersectionStart + depVisualAsda;
+      const depIntersectionStart = Math.max(0, fullTora - runwayTora);
+      const depVisualToraEnd = depIntersectionStart + runwayTora;
+      const depVisualTodaEnd = depIntersectionStart + runwayToda;
+      const depVisualAsdaEnd = depIntersectionStart + runwayAsda;
       const arrivalRunwayPreset = getSelectedRunway("arrivalRunwaySelect");
       const arrivalReferenceLength = arrivalUsesDepartureRunway
-        ? Math.max(runwayTora, depRunwayLda, runwayLda)
+        ? Math.max(fullTora, depRunwayLda, runwayLda)
         : runwayReferenceLength(arrivalRunwayPreset, runwayLda);
-      const depThresholdOffset = Math.max(0, runwayTora - depRunwayLda);
+      const depThresholdOffset = Math.max(0, fullTora - depRunwayLda);
       const arrThresholdOffset = Math.max(0, arrivalReferenceLength - runwayLda);
       const vacateIntersection = getSelectedArrivalVacate();
       const vacateDistance = vacateIntersection ? arrThresholdOffset + vacateIntersection.distanceFromThreshold : 0;
@@ -2114,9 +2030,9 @@
       setVisible("tickDepIntersection", !!depIntersection);
       setVisible("legendDepIntersection", !!depIntersection, "inline-flex");
       setTickLabel("tickDepIntersection", depIntersectionLabel);
-      setTick("tickTakeoffEnd", runwayTora, takeoffScaleLength, takeoffBarWidth);
-      setTick("tickTodaEnd", runwayToda, takeoffScaleLength, takeoffBarWidth);
-      setTick("tickAsdaEnd", runwayAsda, takeoffScaleLength, takeoffBarWidth);
+      setTick("tickTakeoffEnd", depVisualToraEnd, takeoffScaleLength, takeoffBarWidth);
+      setTick("tickTodaEnd", depVisualTodaEnd, takeoffScaleLength, takeoffBarWidth);
+      setTick("tickAsdaEnd", depVisualAsdaEnd, takeoffScaleLength, takeoffBarWidth);
       setTick("tickReqTora125", depIntersectionStart + activeReqToraVal, takeoffScaleLength, takeoffBarWidth);
 
       const todaDiffersFromTora = Math.abs(runwayToda - runwayTora) > 0.5;
@@ -2135,7 +2051,7 @@
         ? "TORA/TODA/ASDA"
         : (!asdaDiffersFromTora ? "TORA/ASDA" : "TORA");
       const todaTickLabel = !asdaDiffersFromToda ? "TODA/ASDA" : "TODA";
-      const toraLegendLabel = "TORA/TODA/ASDA";
+      const toraLegendLabel = toraTickLabel;
 
       setTickLabel("tickTakeoffEnd", toraTickLabel);
       setTickLabel("tickTodaEnd", todaTickLabel);
@@ -2199,11 +2115,11 @@
       let takeoffLimiting = [];
       if (!activeTakeoffOk) {
         if (declaredStopwayOrClearway) {
-          if (!toraRunOk) takeoffLimiting.push(`TORA ${round(runwayTora, 0)} m < TORR ${round(reqToraRun, 0)} m`);
-          if (!toda115Ok) takeoffLimiting.push(`TODA ${round(runwayToda, 0)} m < TODR ${round(reqToda115, 0)} m`);
-          if (!asda130Ok) takeoffLimiting.push(`ASDA ${round(runwayAsda, 0)} m < ASDR ${round(reqAsda130, 0)} m`);
+          if (!toraRunOk) takeoffLimiting.push(`TORA ${round(runwayTora, 0)} m < TORR ${Math.ceil(reqToraRun)} m`);
+          if (!toda115Ok) takeoffLimiting.push(`TODA ${round(runwayToda, 0)} m < TODR ${Math.ceil(reqToda115)} m`);
+          if (!asda130Ok) takeoffLimiting.push(`ASDA ${round(runwayAsda, 0)} m < ASDR ${Math.ceil(reqAsda130)} m`);
         } else {
-          takeoffLimiting.push(`TORA required ${round(reqTora125, 0)} m > TORA ${round(runwayTora, 0)} m`);
+          takeoffLimiting.push(`TORA required ${Math.ceil(reqTora125)} m > TORA ${round(runwayTora, 0)} m`);
         }
       }
 
@@ -2222,34 +2138,59 @@
         landingLimiterStrip.classList.add("ok");
         landingLimiterStrip.classList.remove("bad");
       } else {
-        landingLimiterText.textContent = `LIMITED — active LDR (OM-C) ${round(activeReqLdaVal, 0)} m > LDA ${round(runwayLda, 0)} m`;
+        landingLimiterText.textContent = `LIMITED — active LDR (OM-C) ${Math.ceil(activeReqLdaVal)} m > LDA ${round(runwayLda, 0)} m`;
         landingLimiterStrip.classList.add("bad");
         landingLimiterStrip.classList.remove("ok");
       }
 
+      renderPhase("tab-takeoff", {
+        runway: getSelectedRunway("savedRunwaySelect"),
+        checks: declaredStopwayOrClearway
+          ? [["TORA", runwayTora, reqToraRun], ["TODA", runwayToda, reqToda115], ["ASDA", runwayAsda, reqAsda130]]
+          : [["TORA", runwayTora, reqTora125]],
+        figures: [["TORR · AFM", Math.ceil(toRun)], ["TODR · AFM", Math.ceil(toDist)], ["Climb · 76 kt", Math.round(roc), "ft/min"]],
+        direction: windDirRaw, heading: rwHeading, speed: windSpd, warnings: depWindWarnings, pa, isaDev,
+      });
+      renderPhase("tab-landing", {
+        runway: getArrivalRunwayForVisuals(),
+        checks: [["LDA", runwayLda, activeReqLdaVal]],
+        figures: [["LDR · AFM", Math.ceil(activeLdgDist)], ["Dry · OM-C", Math.ceil(reqLdaDry)], ["Wet · OM-C", Math.ceil(reqLdaWet)]],
+        direction: arrWindDirRaw, heading: arrHeading, speed: arrWindSpd, warnings: arrWindWarnings, pa: arrPa, isaDev: arrIsaDev,
+      });
+      const invalid = !!document.querySelector(".flight .entry :invalid");
+      document.getElementById("exportPdfBtn").disabled = invalid;
+      document.querySelector("#tab-summary .card").hidden = invalid;
+      document.querySelector("#tab-summary .section-title").textContent = invalid
+        ? "Correct invalid runway or weather fields before reviewing the summary." : "Operational summary";
+      const includeLoad = document.getElementById("includeLoad").checked;
       const sumWbText = wbOk
         ? `OK – TOW ${formatDecimal(massTO)} kg at ${formatDecimal(cgTO)} mm; landing ${formatDecimal(massLW)} kg at ${formatDecimal(cgLW)} mm after ${round(plannedFuelBurnL, 1)} L burn; zero fuel ${formatDecimal(massZF)} kg at ${formatDecimal(cgZF)} mm. Max fuel by 630 kg limit ${round(maxFuelByWeightL, 1)} L.`
         : `NOT OK – check take-off, landing and zero-fuel CG envelope, fuel (≤ ${MAX_FUEL_L} L usable) and baggage (≤ ${MAX_BAG_KG} kg).`;
-      setSummaryLine("sumWb", sumWbText, wbOk);
+      if (includeLoad) setSummaryLine("sumWb", sumWbText, wbOk);
+      else {
+        const line = document.getElementById("sumWb");
+        line.className = "res-main";
+        line.textContent = "Not included. Verify separately in AviBrief.";
+      }
 
       const toOk = activeTakeoffOk;
       const sumPerfToText = declaredStopwayOrClearway
         ? (toOk
-          ? `OK – non-balanced field declared-distance checks pass: TORA ≥ TORR ${round(reqToraRun, 0)} m, TODA ≥ TODR ${round(reqToda115, 0)} m, ASDA ≥ ASDR ${round(reqAsda130, 0)} m.`
-          : `NOT OK – one or more non-balanced field declared-distance checks fail: TORA ≥ TORR ${round(reqToraRun, 0)} m, TODA ≥ TODR ${round(reqToda115, 0)} m, ASDA ≥ ASDR ${round(reqAsda130, 0)} m required.`)
+          ? `OK – non-balanced field declared-distance checks pass: TORA ≥ TORR ${Math.ceil(reqToraRun)} m, TODA ≥ TODR ${Math.ceil(reqToda115)} m, ASDA ≥ ASDR ${Math.ceil(reqAsda130)} m.`
+          : `NOT OK – one or more non-balanced field declared-distance checks fail: TORA ≥ TORR ${Math.ceil(reqToraRun)} m, TODA ≥ TODR ${Math.ceil(reqToda115)} m, ASDA ≥ ASDR ${Math.ceil(reqAsda130)} m required.`)
         : (toOk
-          ? `OK – balanced field: TORR (OM-C, 1.25 × AFM TODR = ${round(reqTora125, 0)} m) ≤ TORA ${round(runwayTora, 0)} m.`
-          : `NOT OK – balanced field: TORR (OM-C, 1.25 × AFM TODR = ${round(reqTora125, 0)} m) exceeds TORA ${round(runwayTora, 0)} m.`);
+          ? `OK – balanced field: TORR (OM-C, 1.25 × AFM TODR = ${Math.ceil(reqTora125)} m) ≤ TORA ${round(runwayTora, 0)} m.`
+          : `NOT OK – balanced field: TORR (OM-C, 1.25 × AFM TODR = ${Math.ceil(reqTora125)} m) exceeds TORA ${round(runwayTora, 0)} m.`);
       setSummaryLine("sumPerfTo", sumPerfToText, toOk);
 
       const ldgCriterionOk = usingWet ? ldaWetOk : ldaDryOk;
       const sumPerfLdgText = usingWet
         ? (ldgCriterionOk
-          ? `OK – LDR wet (AFM) ${round(ldgDistWet, 0)} m; LDR wet (OM-C) ${round(reqLdaWet, 0)} m ≤ LDA ${round(runwayLda, 0)} m.`
-          : `NOT OK – LDR wet (OM-C) ${round(reqLdaWet, 0)} m exceeds LDA ${round(runwayLda, 0)} m.`)
+          ? `OK – LDR wet (AFM) ${Math.ceil(ldgDistWet)} m; LDR wet (OM-C) ${Math.ceil(reqLdaWet)} m ≤ LDA ${round(runwayLda, 0)} m.`
+          : `NOT OK – LDR wet (OM-C) ${Math.ceil(reqLdaWet)} m exceeds LDA ${round(runwayLda, 0)} m.`)
         : (ldgCriterionOk
-          ? `OK – LDR dry (AFM) ${round(ldgDistDry, 0)} m; LDR dry (OM-C) ${round(reqLdaDry, 0)} m ≤ LDA ${round(runwayLda, 0)} m.`
-          : `NOT OK – LDR dry (OM-C) ${round(reqLdaDry, 0)} m exceeds LDA ${round(runwayLda, 0)} m.`);
+          ? `OK – LDR dry (AFM) ${Math.ceil(ldgDistDry)} m; LDR dry (OM-C) ${Math.ceil(reqLdaDry)} m ≤ LDA ${round(runwayLda, 0)} m.`
+          : `NOT OK – LDR dry (OM-C) ${Math.ceil(reqLdaDry)} m exceeds LDA ${round(runwayLda, 0)} m.`);
       setSummaryLine("sumPerfLdg", sumPerfLdgText, ldgCriterionOk);
 
       const sumWindText = windOk
@@ -2266,14 +2207,17 @@
       setSummaryLine("sumRunway", sumRunwayText, runwayOk);
 
       const nonCompliance = [];
-      if (!wbOk) nonCompliance.push("W&B outside AFM limits");
+      if (outsideDistanceTable(pa, isaDev) || outsideDistanceTable(arrPa, arrIsaDev)) {
+        nonCompliance.push("outside AFM table, check boundary values");
+      }
+      if (includeLoad && !wbOk) nonCompliance.push("W&B outside AFM limits");
       if (!toOk) nonCompliance.push("take-off requirement not met");
       if (!ldgCriterionOk) nonCompliance.push("landing requirement not met");
       if (!windOk) nonCompliance.push("wind limits or recommendations exceeded");
       const complianceAlertRow = document.getElementById("complianceAlertRow");
       const complianceAlert = document.getElementById("complianceAlert");
       if (nonCompliance.length > 0) {
-        complianceAlert.textContent = `Not compliant for dispatch: ${nonCompliance.join("; ")}.`;
+        complianceAlert.textContent = `Review required: ${nonCompliance.join("; ")}.`;
         complianceAlertRow.style.display = "flex";
       } else {
         complianceAlert.textContent = "";
@@ -2401,14 +2345,15 @@
 
       const momentRows = collectMomentRowsForExport();
       const now = new Date();
-      const reportTitle = "Elixir W&B + Performance Report";
+      const includeLoad = document.getElementById("includeLoad").checked;
+      const reportTitle = includeLoad ? "Elixir W&B + Performance Report" : "Elixir Performance · AFM 630 kg";
 
       const rowsHtml = momentRows.map((row) => `
         <tr><td>${escHtml(row[0])}</td><td class="num">${escHtml(row[1])}</td><td class="num">${escHtml(row[2])}</td><td class="num">${escHtml(row[3])}</td></tr>
       `).join("");
       const depSurfaceText = GRASS_FACTORS[currentSurfaceKey("surface", false)]?.label || "CUSTOM";
       const arrSurfaceText = GRASS_FACTORS[currentSurfaceKey("arrSurface", true)]?.label || "CUSTOM";
-      const cgChartImg = document.getElementById("cgChart")?.toDataURL("image/png") || "";
+      const cgChartImg = cgChart && document.getElementById("cgChart")?.toDataURL("image/png") || "";
       const depWindComponentsText = formatWindComponentsForExport("windDir", "windSpd", "rwHeading");
       const arrWindComponentsText = formatWindComponentsForExport("arrWindDir", "arrWindSpd", "arrHeading");
       const complianceText = getText("complianceAlert");
@@ -2449,9 +2394,13 @@
         }
         return escHtml((getText(detailId) || "Not assessed.").replace(/\s*Limits:.*$/i, "").trim());
       };
-      const rawWeatherText = (item) => item?.raw || "Not fetched.";
-      const effectiveArrivalMetarReport = arrivalMetar || (arrivalUsesDepartureRunway ? departureMetar : null);
-      const effectiveArrivalTafReport = arrivalTaf || (arrivalUsesDepartureRunway ? departureTaf : null);
+      function rawWeatherText(item) {
+        if (!item) return "Not fetched.";
+        const stale = item.validTo ? item.validTo <= new Date() : Date.now() - item.observedAt > METAR_STALE_MINUTES * 60000;
+        return (stale ? "Expired · " : "") + (item.proxy ? "Regional proxy · " : "") + item.raw;
+      }
+      const effectiveArrivalMetarReport = arrivalUsesDepartureRunway ? departureMetar : arrivalMetar;
+      const effectiveArrivalTafReport = arrivalUsesDepartureRunway ? departureTaf : arrivalTaf;
       const renderWeatherCell = (label, statusId, detailId) => {
         const status = getText(statusId);
         const token = statusToken(status);
@@ -2477,12 +2426,33 @@
       const wbBad = /check|outside/i.test(getText("wbStatusPill"));
       const depWindBad = hasLimitWarning("depWindLimitWarn");
       const arrWindBad = hasLimitWarning("arrWindLimitWarn");
-      const declaredStopwayOrClearwayReport = numValue("runwayToda") > numValue("runwayTora") || numValue("runwayAsda") > numValue("runwayTora");
+      const declaredStopwayOrClearwayReport = document.getElementById("takeoffStopwayBlock").style.display !== "none";
       const reqToraBad = declaredStopwayOrClearwayReport ? startsNotOk("reqStopwayStatus") : startsNotOk("reqTora125Status");
       const todaAsdaBad = declaredStopwayOrClearwayReport && startsNotOk("reqStopwayStatus");
       const ldaDryBad = startsNotOk("reqLdaDryStatus");
       const ldaWetBad = startsNotOk("reqLdaWetStatus");
       const requiredTorrReport = declaredStopwayOrClearwayReport ? getText("reqToraRun") : getText("reqTora125");
+
+      function printMargins(id, name) {
+        const panel = document.getElementById(id);
+        const results = panel.querySelector(".results");
+        const metrics = [...panel.querySelectorAll(".metrics > div")].map(cell =>
+          `<div>${escHtml(cell.firstChild.textContent)}<b>${escHtml(cell.querySelector("strong").textContent)}</b></div>`
+        ).join("");
+        const warning = panel.querySelector(".inline-warning").textContent;
+        const condition = panel.querySelector(".source").textContent;
+        const runway = panel.querySelector(".runway-name").textContent;
+        const check = panel.querySelector(".checkline").textContent;
+        const ratio = panel.querySelector(".strip").style.getPropertyValue("--used");
+        return `<h2>${name} · ${escHtml(runway)}</h2>
+          <div class="box ${results.classList.contains("limited") ? "bad" : ""}">
+            <div class="distance">${metrics}</div>
+            <div class="gauge"><div style="width:${ratio}"></div></div>
+            <strong>${escHtml(check)}</strong>
+            <p>${escHtml(condition)}</p>
+            ${warning ? `<p class="bad">${escHtml(warning)}</p>` : ""}
+          </div>`;
+      }
 
       const html = `<!doctype html>
 <html>
@@ -2506,6 +2476,11 @@
     .muted { color: #475569; }
     .grid { display: grid; grid-template-columns: 1fr; gap: 4px; }
     .box { background: #ffffff; border: 1px solid #bfdbfe; border-top: 3px solid #38bdf8; border-radius: 5px; padding: 4px; break-inside: avoid; }
+    .distance { display: grid; grid-template-columns: repeat(3, 1fr); padding: 7px 2px; }
+    .distance b { display: block; font-size: 16px; margin-top: 2px; }
+    .gauge { border: 1px solid #475569; margin: 4px 0 9px; }
+    .gauge div { border-top: 7px solid currentColor; }
+    ${includeLoad ? "" : ".perf, .distance { font-size: 11px; line-height: 1.35; }"}
     .box.wb { border-top-color: #22c55e; }
     .box.perf { border-top-color: #8b5cf6; }
     .box.warn { border-top-color: #f59e0b; background: #fffbeb; }
@@ -2566,7 +2541,7 @@
         </div>
       </div>
 
-      <h2>Aircraft and loading</h2>
+      ${includeLoad ? `<h2>Aircraft and loading</h2>
       <div class="grid">
         <div class="stack">
           <div class="box wb kv">
@@ -2602,6 +2577,8 @@
         </div>
       </div>
 
+      ` : "<p>M&amp;B excluded. Verify separately in AviBrief.</p>"}
+      ${includeLoad ? "" : printMargins("tab-takeoff", "Takeoff") + printMargins("tab-landing", "Landing")}
       <h2>Departure performance</h2>
       <div class="grid">
         <div class="box perf kv">
@@ -2619,7 +2596,7 @@
           <div class="k">TORR (AFM)</div><div class="v">${escHtml(getText("toRun"))} m</div>
           <div class="k">TODR (AFM)</div><div class="v">${escHtml(getText("toDist"))} m</div>
           <div class="k">TORR (OM-C)</div><div class="v${classIfBad(reqToraBad)}">${escHtml(requiredTorrReport)} m</div>
-          <div class="k">TODR / ASDR (OM-C)</div><div class="v${classIfBad(todaAsdaBad)}">${escHtml(getText("reqToda115"))} m / ${escHtml(getText("reqAsda130"))} m</div>
+          <div class="k">TODR / ASDR (OM-C)</div><div class="v${classIfBad(todaAsdaBad)}">${declaredStopwayOrClearwayReport ? `${escHtml(getText("reqToda115"))} m / ${escHtml(getText("reqAsda130"))} m` : "N/A"}</div>
           <div class="k">Rate of climb</div><div class="v">${escHtml(getText("roc"))} ft/min</div>
         </div>
       </div>
@@ -2673,7 +2650,7 @@
         </div>
       </div>
 
-      <h2>Weather used</h2>
+      <h2>Weather reports · Verify inputs separately</h2>
       <div class="box warn wx-raw">
         <p><strong>Departure METAR:</strong> ${escHtml(rawWeatherText(departureMetar))}</p>
         <p><strong>Departure TAF:</strong> ${escHtml(rawWeatherText(departureTaf))}</p>
@@ -2716,23 +2693,20 @@
         return;
       }
 
-      buildCGChart();
+      document.querySelector('script[src*="chart.js"]').addEventListener("load", () => {
+        if (!cgChart && document.querySelector("#tab-load.active")) {
+          buildCGChart();
+          calculateAll();
+        }
+      });
       initializeWeatherButtons();
       initTabs();
       populateAircraftSelect();
       populateFuelTypeSelect();
       applyLoadingDefaults();
 
-      document.getElementById("calcBtn").addEventListener("click", calculateAll);
+      initPerformance();
       document.getElementById("exportPdfBtn").addEventListener("click", exportReportToPdf);
-      document.getElementById("fetchMetarBtn").addEventListener("click", event =>
-        event.currentTarget.dataset.weatherMode === "paste" ? pasteAndApplyMetar("departure") : fetchAndApplyMetar("departure"));
-      document.getElementById("fetchTafBtn").addEventListener("click", event =>
-        event.currentTarget.dataset.weatherMode === "paste" ? pasteAndAssessTaf("departure") : fetchAndAssessTaf("departure"));
-      document.getElementById("fetchArrivalMetarBtn").addEventListener("click", event =>
-        event.currentTarget.dataset.weatherMode === "paste" ? pasteAndApplyMetar("arrival") : fetchAndApplyMetar("arrival"));
-      document.getElementById("fetchArrivalTafBtn").addEventListener("click", event =>
-        event.currentTarget.dataset.weatherMode === "paste" ? pasteAndAssessTaf("arrival") : fetchAndAssessTaf("arrival"));
       document.getElementById("flightDurationH")?.addEventListener("blur", () => {
         normalizeDurationField("flightDurationH");
         calculateAll();
@@ -2764,12 +2738,13 @@
       const savedRunwaySelect = document.getElementById("savedRunwaySelect");
 
       savedRunwaySelect.addEventListener("change", () => {
-        resetWeatherButtonModes("departure");
+        document.getElementById("depIntersectionSelect").value = "full";
+        if (arrivalUsesDepartureRunway) document.getElementById("arrVacateSelect").value = "none";
+        resetWeather("departure");
         const selectedId = savedRunwaySelect.value;
         if (selectedId === "none") {
           activeRunwayLabel = null;
           depSurfaceBase = "hard";
-          departureTaf = null;
           if (arrivalUsesDepartureRunway) {
             copyDepartureToArrival();
           }
@@ -2782,7 +2757,6 @@
         const preset = PRESET_RUNWAYS[selectedId];
         if (preset) {
           setRunwayFields(preset, preset.label);
-          departureTaf = null;
           updateIntersectionControls();
           updateRunwayEditState();
           calculateAll();
@@ -2793,9 +2767,11 @@
       const arrivalRunwaySelect = document.getElementById("arrivalRunwaySelect");
 
       arrivalRunwaySelect.addEventListener("change", () => {
-        resetWeatherButtonModes("arrival");
+        document.getElementById("arrVacateSelect").value = "none";
+        resetWeather("arrival");
         const selectedId = arrivalRunwaySelect.value;
         if (selectedId === "none") {
+          document.getElementById("arrivalMetarStatus").replaceChildren();
           arrivalUsesDepartureRunway = true;
           activeArrivalRunwayLabel = activeRunwayLabel;
           copyDepartureToArrival();
@@ -2809,7 +2785,6 @@
         if (selectedId === "manual") {
           arrivalUsesDepartureRunway = false;
           activeArrivalRunwayLabel = null;
-          arrivalTaf = null;
           arrSurfaceBase = "hard";
           updateArrivalWeatherControls();
           updateIntersectionControls();
@@ -2821,7 +2796,6 @@
         const preset = PRESET_RUNWAYS[selectedId];
         if (preset) {
           setArrivalRunwayFields(preset, preset.label);
-          arrivalTaf = null;
           updateIntersectionControls();
           updateRunwayEditState();
           calculateAll();
@@ -2847,6 +2821,10 @@
         document.getElementById(id)?.addEventListener("change", calculateAll);
       });
 
+      if (PRESET_RUNWAYS.LGKM_13) {
+        savedRunwaySelect.value = "LGKM_13";
+        setRunwayFields(PRESET_RUNWAYS.LGKM_13);
+      }
       updateArrivalWeatherControls();
       updateIntersectionControls();
       updateWeatherMinimaControls();
