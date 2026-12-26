@@ -1,0 +1,87 @@
+{
+  "generatedAt": "2026-12-26T19:05:56.337Z",
+  "stations": {
+    "LGLM": {
+      "metar": {
+        "raw": "METAR LGLM 261850Z 05023G37KT 9999 SCT015 BKN020 09/05 Q1021",
+        "fetchedAt": "2026-12-26T19:05:55.315Z"
+      },
+      "taf": {
+        "raw": "TAF LGLM 261700Z 2618/2703 05024G34KT 9999 SCT015 BKN020",
+        "fetchedAt": "2026-12-26T19:05:55.315Z"
+      }
+    },
+    "LGTS": {
+      "metar": {
+        "raw": "METAR LGTS 261850Z 32007KT 9999 FEW025 10/04 Q1023 NOSIG",
+        "fetchedAt": "2026-12-26T19:05:55.315Z"
+      },
+      "taf": {
+        "raw": "TAF LGTS 261700Z 2618/2718 34013KT 9999 FEW015 SCT030",
+        "fetchedAt": "2026-12-26T19:05:55.315Z"
+      }
+    },
+    "LGAL": {
+      "metar": {
+        "raw": "METAR LGAL 261850Z 04012KT 9999 BKN025 08/04 Q1022",
+        "fetchedAt": "2026-12-26T19:05:55.315Z"
+      },
+      "taf": {
+        "raw": "TAF LGAL 261700Z 2618/2703 04018KT 9999 FEW015 BKN030 TEMPO 2618/2703 04018G35KT",
+        "fetchedAt": "2026-12-26T19:05:55.315Z"
+      }
+    },
+    "LGKV": {
+      "metar": {
+        "raw": "METAR LGKV 261850Z VRB02KT 9999 FEW018 SCT035 BKN080 09/05 Q1022",
+        "fetchedAt": "2026-12-26T19:05:55.315Z"
+      },
+      "taf": {
+        "raw": "TAF LGKV 261700Z 2618/2718 06010KT 9999 FEW015 SCT025 BKN080 BECMG 2706/2708 SCT025 SCT080",
+        "fetchedAt": "2026-12-26T19:05:55.315Z"
+      }
+    },
+    "LGMT": {
+      "metar": {
+        "raw": "METAR LGMT 261850Z 02010KT 350V050 9999 -RA SCT025 11/07 Q1018",
+        "fetchedAt": "2026-12-26T19:05:55.315Z"
+      },
+      "taf": {
+        "raw": "TAF LGMT 261700Z 2618/2703 03015KT 9999 FEW015 BKN025 TEMPO 2618/2703 03015G25KT 5000 RA",
+        "fetchedAt": "2026-12-26T19:05:55.315Z"
+      }
+    },
+    "LGSK": {
+      "metar": {
+        "raw": "METAR LGSK 251250Z 34008KT 9999 FEW015 SCT030 12/07 Q1012",
+        "fetchedAt": "2026-12-26T19:05:55.315Z"
+      },
+      "taf": {
+        "raw": "TAF LGSK 261700Z 2618/2703 04020G30KT 9999 FEW010 SCT025 BKN060 PROB40 TEMPO 2618/2703 5000 RA BKN020",
+        "fetchedAt": "2026-12-26T19:05:55.315Z"
+      }
+    },
+    "LGHI": {
+      "metar": {
+        "raw": "METAR LGHI 261750Z /////KT 9999 FEW014 12/09 Q1016",
+        "fetchedAt": "2026-12-26T19:05:55.315Z"
+      },
+      "taf": {
+        "raw": "TAF LGHI 261700Z 2618/2703 04015KT 9999 FEW015 BKN025 TEMPO 2618/2703 04015G25KT 5000 RA",
+        "fetchedAt": "2026-12-26T19:05:55.315Z"
+      }
+    },
+    "LGKZ": {
+      "metar": {
+        "raw": "METAR LGKZ 261850Z AUTO 34008KT 320V040 //// // ////// 04/M00 Q1022 RE//",
+        "fetchedAt": "2026-12-26T19:05:55.315Z"
+      }
+    },
+    "LGSY": {
+      "taf": {
+        "raw": "TAF LGSY 251100Z 2512/2521 33012KT 9999 FEW010 FEW016TCU BKN020 PROB40 TEMPO 2512/2521 5000 RA",
+        "fetchedAt": "2026-12-26T19:05:55.315Z"
+      }
+    }
+  }
+}
