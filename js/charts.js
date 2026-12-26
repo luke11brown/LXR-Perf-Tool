@@ -81,16 +81,36 @@ function traceData(key, inputs, mode) {
     return { error: "Temperature outside the app range of ISA −20°C to ISA +20°C." };
   }
   if (start === null) return { error: "OAT outside the printed altitude lines." };
-  if (knots > curve.at(-1)[0] || (mode !== "paper" && (wind < -WIND_FACTOR_LIMIT_TAIL || wind > WIND_FACTOR_LIMIT_HEAD))) {
-    return { error: "Wind exceeds the available correction range." };
+  if (start < min || start > max) {
+    return { error: `${chart.title} starts outside the ${min}–${max} m scale.` };
   }
-  const result = start * interpPoints(knots, curve);
-  if ([start, result].some(m => m < min || m > max)) {
-    return { error: "The trace leaves the printed distance scale." };
+
+  // Follow only the part of the polyline inside both printed axes. A
+  // crossing is a drawing endpoint, never a corrected distance.
+  const limit = mode === "paper" ? curve.at(-1)[0]
+    : Math.min(curve.at(-1)[0], wind < 0 ? WIND_FACTOR_LIMIT_TAIL : WIND_FACTOR_LIMIT_HEAD);
+  const end = Math.min(knots, limit);
+  const path = [[0, start]];
+  const trace = { start, wind, oat, path };
+  for (const [k] of curve.slice(1)) {
+    if (end === 0) break;
+    const step = Math.min(end, k);
+    const distance = start * interpPoints(step, curve);
+    if (distance < min || distance > max) {
+      const edge = distance < min ? min : max;
+      const [previousK, previousM] = path.at(-1);
+      const crossing = lerp(edge, previousM, distance, previousK, step);
+      if (crossing > previousK) path.push([crossing, edge]);
+      return { ...trace, stoppedAt: distance < min ? "minimum" : "maximum",
+        error: `${chart.title} reaches the ${edge} m chart ${distance < min ? "minimum" : "maximum"} at ≈${crossing.toFixed(1)} kt ${wind < 0 ? "tailwind" : "headwind"}.` };
+    }
+    path.push([step, distance]);
+    if (step === end) break;
   }
-  const path = curve.filter(([k]) => k < knots).map(([k, f]) => [k, start * f]);
-  path.push([knots, result]);
-  return { start, result, wind, oat, path };
+  if (knots > limit) {
+    return { ...trace, stoppedAt: "wind", error: `${chart.title} wind correction ends at ${limit} kt ${wind < 0 ? "tailwind" : "headwind"}.` };
+  }
+  return { ...trace, result: path.at(-1)[1] };
 }
 
 function chartSvg(key, trace) {
@@ -155,13 +175,25 @@ function chartSvg(key, trace) {
     }
   }
   tags.push("</g>");
-  if (!trace.error) {
+  if (trace.path) {
     const entry = [x(trace.oat), tempY(trace.start)];
-    const exit = [w(Math.abs(trace.wind)), y(trace.result)];
     const via = trace.path.map(([k, m]) => [w(k), y(m)]);
-    line([[entry[0], bottom], entry, ...via, [right, exit[1]]], red, font * 0.19, true);
-    line([[exit[0], low], exit], red, font * 0.16, true);
-    for (const [a, b] of [entry, via[0], exit, [right, exit[1]]]) {
+    const exit = via.at(-1);
+    const points = [[entry[0], bottom], entry, ...via];
+    const dots = [entry, via[0]];
+    if (trace.error) {
+      // A cross marks a partial trace. No result line to the metre axis.
+      const [a, b] = exit;
+      const r = font * 0.35;
+      line([[a-r, b-r], [a+r, b+r]], red, font * 0.2);
+      line([[a-r, b+r], [a+r, b-r]], red, font * 0.2);
+    } else {
+      points.push([right, exit[1]]);
+      line([[exit[0], low], exit], red, font * 0.16, true);
+      dots.push(exit, [right, exit[1]]);
+    }
+    line(points, red, font * 0.19, true);
+    for (const [a, b] of dots) {
       tags.push(`<circle cx="${a}" cy="${b}" r="${font * 0.25}" fill="${red}"/>`);
     }
   }
@@ -189,14 +221,14 @@ function showTraceViewer(inputs) {
       const key = phase + "_" + metric;
       const chart = DISTANCE_CHARTS[key];
       const trace = traceData(key, inputs, mode.value);
-      const result = trace.error ? trace.error + " Verify with the AFM."
+      const result = trace.error ? trace.error + (trace.stoppedAt ? " × Partial trace · No chart reading." : " Verify with the AFM.")
         : `Start at ${round(trace.oat, 1)}°C → ${trace.start.toFixed(1)} m no wind → ${Math.abs(trace.wind).toFixed(1)} kt → ≈ ${trace.result.toFixed(1)} m`;
       const example = key === "takeoff_distance" ? "AFM 5-5 example at 2,000 ft, 15°C, 2 kt headwind: 520 m printed vs ≈514 m digitised. Verify independently." : "";
       return `<section class="trace-sheet" style="--width:${chart.paper[0]}pt;--height:${chart.paper[1]}pt">
         <h3>${chart.title} · AFM ${chart.page}</h3><p>${label}</p>
         <p><strong>${result}</strong></p>
         <div class="trace-scroll">${chartSvg(key, trace)}</div>
-        <p>Solid headwind · Dashed tailwind · ${note} ${inputs.vrb ? "VRB assumed full tailwind." : ""}</p>
+        <p>Solid headwind · Dashed tailwind · ${note} ${inputs.noWind ? "Runway check uses the no-wind table." : ""} ${inputs.vrb ? "VRB assumed full tailwind." : ""}</p>
         ${example ? `<p class="trace-example">${example}</p>` : ""}
       </section>`;
     }).join("");

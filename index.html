@@ -12,7 +12,7 @@
   <script async src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
-  <link rel="stylesheet" href="./css/main.css?v=10" />
+  <link rel="stylesheet" href="./css/main.css?v=11" />
 </head>
 
 <body>
@@ -153,6 +153,7 @@
           <div class="results" hidden>
             <div class="result-head"><h3>Takeoff results</h3><span class="runway-name"></span></div>
             <div class="pa-note" role="status" hidden></div>
+            <div class="wind-note" role="status" hidden>No-wind table reference · Headwind correction beyond the AFM chart. No headwind credit applied.</div>
             <div class="figures" aria-live="polite"></div>
             <div class="diagram"></div>
             <div class="checkline"></div>
@@ -187,13 +188,13 @@
               </div>
 
               <div class="res-card phase-result">
-                <div class="res-title">AFM Take-off (wind-adjusted)</div>
+                <div class="res-title">AFM Take-off · <span class="wind-basis"></span></div>
                 <div class="res-main">
                   TORR: <strong><span id="toRun"></span> m</strong>,
                   TODR: <strong><span id="toDist"></span> m</strong>
                 </div>
                 <div class="res-sub">
-                  AFM base: flaps T/O, 630&nbsp;kg, level paved runway. Surface factor changes the ground run; the 50&nbsp;ft distance is adjusted by preserving the airborne segment. Wind correction uses the OM-C wind component.
+                  AFM base: flaps T/O, 630&nbsp;kg, level paved runway. Surface factor changes the ground run; the 50&nbsp;ft distance is adjusted by preserving the airborne segment.
                 </div>
               </div>
 
@@ -225,7 +226,7 @@
                 <div>Vz ≈ <strong><span id="roc"></span> ft/min</strong></div>
               </div>
 
-              <p>Wind correction uses 50% of headwind or 150% of tailwind. VRB counts as full tailwind. Crosswind is not assessed for VRB.</p>
+              <p>Wind correction uses 50% of headwind or 150% of tailwind. Beyond the headwind chart, the table reference uses zero wind. VRB counts as full tailwind. Crosswind is not assessed for VRB.</p>
             </details>
           </div>
         </div>
@@ -329,6 +330,7 @@
           <div class="results" hidden>
             <div class="result-head"><h3>Landing results</h3><span class="runway-name"></span></div>
             <div class="pa-note" role="status" hidden></div>
+            <div class="wind-note" role="status" hidden>No-wind table reference · Headwind correction beyond the AFM chart. No headwind credit applied.</div>
             <div class="figures" aria-live="polite"></div>
             <div class="diagram" aria-live="polite"></div>
             <div class="checkline"></div>
@@ -360,12 +362,12 @@
               </div>
 
               <div class="res-card phase-result">
-                <div class="res-title">AFM Landing (wind-adjusted)</div>
+                <div class="res-title">AFM Landing · <span class="wind-basis"></span></div>
                 <div class="res-main">
                   Landing run: <strong><span id="ldgRun"></span> m</strong> · LDR (AFM): <strong><span id="ldgDist"></span> m</strong>
                 </div>
                 <div class="res-sub">
-                  AFM base: flaps LDG, -3° approach, 630&nbsp;kg, dry paved runway. Surface condition changes the ground roll; total landing distance is adjusted accordingly. Wind correction uses the OM-C wind component.
+                  AFM base: flaps LDG, -3° approach, 630&nbsp;kg, dry paved runway. Surface condition changes the ground roll; total landing distance is adjusted accordingly.
                   Dry reference: <span id="ldgDistDry"></span> m; wet reference: <span id="ldgDistWet"></span> m.
                 </div>
               </div>
@@ -384,7 +386,7 @@
                 </div>
               </div>
 
-              <p>Wind correction uses 50% of headwind or 150% of tailwind. VRB counts as full tailwind. Crosswind is not assessed for VRB.</p>
+              <p>Wind correction uses 50% of headwind or 150% of tailwind. Beyond the headwind chart, the table reference uses zero wind. VRB counts as full tailwind. Crosswind is not assessed for VRB.</p>
             </details>
           </div>
         </div>
@@ -460,7 +462,7 @@
 
           <p class="muted">
             AFM performance tables are no-wind, level paved runway at 630&nbsp;kg.
-            This tool applies digitised wind correction factors using 50% of reported headwind or 150% of reported tailwind, then applies the OM-C runway factors.
+            The app uses 50% of reported headwind or 150% of reported tailwind before OM-C runway factors. If the headwind correction exceeds the chart, the app shows a no-wind table reference.
             Keep margins generous and verify against the AFM.
           </p>
         </section>
@@ -765,7 +767,7 @@
     <div id="traceSheets"></div>
     <p class="trace-help">Print at 100% on A4. Check the 50 mm line against a ruler. Screen size varies with zoom.</p>
   </dialog>
-  <script src="./js/charts.js?v=3" defer></script>
-  <script src="./js/app.js?v=11" defer></script>
+  <script src="./js/charts.js?v=4" defer></script>
+  <script src="./js/app.js?v=12" defer></script>
 </body>
 </html>

@@ -859,8 +859,8 @@ input[type=number]::-webkit-inner-spin-button { appearance: none; }
   position: relative;
   background: repeating-linear-gradient(125deg,#313743 0 5px,transparent 5px 10px);
 }
-.runway-track.has-taxiways { margin-top: 30px; }
-.taxiway-caption { position:absolute; bottom:calc(100% + 13px); color:var(--muted); font-size:12px; }
+.runway-track.has-taxiways { margin-top: 45px; }
+.taxiway-caption { position:absolute; bottom:calc(100% + 19px); color:var(--muted); font-size:12px; }
 .weather-basis { display:block; color:var(--muted); font-size:13px; line-height:1.4; margin-bottom:6px; }
 .pavement { position: relative; height:100%; background:#3c424b; border-block: 2px solid #b7c3d0; }
 .used, .displaced, .strip { position: absolute; inset-block: 0; }
@@ -879,14 +879,15 @@ input[type=number]::-webkit-inner-spin-button { appearance: none; }
   inset: calc(50% - 1px) 15%;
   background: repeating-linear-gradient(to right, #fff 0 18px, transparent 18px 33px);
 }
-.strip span, .strip em { position: absolute; left: 10%; transform: translateX(-50%) rotate(-90deg); font: bold 20px Arial; }
+.strip span, .strip em { z-index: 1; text-shadow: 0 0 3px #10151a; position: absolute; left: 10%; transform: translateX(-50%) rotate(-90deg); font: bold 20px Arial; }
 .strip em { left: 90%; transform: translateX(-50%) rotate(90deg); }
-.taxiway, .pin { position:absolute; top:-6px; bottom:0; transform:translateX(-50%); }
-.taxiway { border-left:2px dashed #ffd36b; }
-.taxiway span { position:absolute; bottom:calc(100% + 6px); left:-1px; transform:translateX(-50%); white-space:nowrap; font-size:12px; color:#ffd36b; }
+.taxiway, .pin { position:absolute; transform:translateX(-50%); }
+.taxiway { bottom:100%; height:14px; width:6px; background:#ffd36b; border-radius:2px 2px 0 0; }
+.taxiway::after { content:""; position:absolute; inset:0 2px; background:#534621; }
+.taxiway span { position:absolute; bottom:calc(100% + 3px); left:50%; transform:translateX(-50%); white-space:nowrap; font-size:12px; color:#ffd36b; }
 .taxiway b { display:inline-block; font-size:13px; text-align:center; min-width:20px; padding:1px 3px; border:1px solid; border-radius:4px; }
 .taxiway .chosen b { background:#ffd36b; color:#191a1c; border-color:#ffd36b; }
-.pin { top:0; width:2px; background:currentColor; box-shadow: 0 0 2px #172633; }
+.pin { top:0; bottom:0; width:2px; background:currentColor; box-shadow: 0 0 2px #172633; }
 .pin.roll { color:#5be6bc; width:3px; }
 .pin.factored { background:none; border-left:2px dashed; box-shadow:none; opacity:.86; }
 .pin.active-limit { border-left-width:3px; }
@@ -923,22 +924,20 @@ input[type=number]::-webkit-inner-spin-button { appearance: none; }
   .lane-values strong { font-size:11px; }
 }
 @container (max-width: 500px) {
-  .taxiway-caption { bottom:calc(100% + 38px); }
-  .runway-track.has-taxiways { margin-top:48px; }
+  .taxiway-caption { bottom:calc(100% + 41px); }
+  .runway-track.has-taxiways { margin-top:60px; }
 }
 .checkline { font-weight: 600; margin: 19px 0; font-size: 15px; }
 .metrics { border-block: 1px solid var(--border); padding-block: 17px; }
 .metrics strong { font-size: 22px; }
 .figures > div:first-child b { color:#5be6bc; }
 .figures > div:nth-child(2) b { color:#97d1ff; }
-/* Landing uses a single AFM trace. Dashed condition markers occupy
-   the lower half so they stay distinct from vacates at the same point. */
+/* Vacates sit outside the pavement, leaving the full height for OM-C. */
 #tab-landing { --dry: #f4ce99; --wet: #77baff; }
 #tab-landing .used { background: #485957; }
 #tab-landing .figures > div:nth-child(2) b, #tab-landing .pin.primary { color: var(--text); }
 #tab-landing .runway-key span:nth-child(2)::before { border-top: 3px solid var(--text); }
-#tab-landing .taxiway { bottom: 50%; }
-#tab-landing .pin.factored { top: 54%; opacity: 1; }
+#tab-landing .pin.factored { opacity: 1; }
 #tab-landing .pin.factored::after {
   content: ""; position: absolute; bottom: 0; left: -5px; width: 8px; height: 3px; background: currentColor;
 }
@@ -1047,7 +1046,8 @@ footer { padding: 18px 0; text-align: center; }
 .pending svg { width: 95px; fill: none; stroke: #667384; stroke-width: 1.75; margin-bottom: 16px; }
 .pending p { max-width: 330px; margin: 8px auto; line-height: 1.5; color: var(--muted); }
 .pa-note { color: var(--muted); margin-top: 6px; font-size: 13px; line-height: 1.4; }
-.pa-note:not([hidden]) + .figures { margin-top: 14px; }
+.wind-note { color: #bddafa; margin-top: 7px; font-size: 14px; line-height: 1.4; }
+.pa-note:not([hidden]) ~ .figures, .wind-note:not([hidden]) + .figures { margin-top: 14px; }
 .isa-note { color: #bddafa; font-size: 14px; margin-top: 12px; line-height: 1.45; }
 .trace-open { margin-top: 14px; width: 100%; }
 #traceViewer { color: var(--text); background: var(--panel); width: min(1040px, 98vw); max-width: none; max-height: 95dvh; padding: 0; border: 1px solid var(--border); border-radius: 14px; }

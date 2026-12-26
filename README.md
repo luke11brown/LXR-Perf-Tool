@@ -29,8 +29,8 @@ show the OM-C requirements, which still govern the margin. The TORR bar shows
 the TORA check even though its requirement is derived from AFM TODR.
 The landing graphic shows a shared AFM landing distance once when dry and wet
 values match. When surface factors differ, the table also shows both AFM
-distances and the runway illustrates the selected condition. Vacates are
-marked above the centreline. Dashed OM-C markers below it correspond to
+distances and the runway illustrates the selected condition. Taxiways and
+vacates sit outside the pavement. Full-height dashed OM-C lines correspond to
 the dry (sand) and wet (blue) columns. Each shows the required landing
 distance and remaining LDA, with shortfalls in red. The highlighted column
 drives the active check and the report.
@@ -53,7 +53,10 @@ procedures.
 - METAR and TAF fetch/parse helpers for weather minima review.
 - Runway requirement visualisation for take-off and landing.
 - Printable PDF snapshot laid out as two A5 panels on A4 landscape, intended to
-  fold into a kneeboard.
+  fold into a kneeboard. Departure is on the left and arrival on the right.
+  Each panel includes its runway margin, inputs, performance summary, weather
+  checks and raw reports. With optional M&B, the loading table is on the left
+  and the CG envelope is on the right.
 
 ## Calculation Methods
 
@@ -111,10 +114,25 @@ The lines use the tabulated anchors and approximate endpoints digitised from
 the Rev.04 figures. The graphs use separate wind factors for each metric.
 These are approximate ratios read from the printed guide lines, interpolated
 piecewise in knots. The AFM does not publish exact numerical wind multipliers.
-The trace and the calculation use the same ratios. The app withholds the
-phase check when either metric leaves the chart, pressure altitude exceeds
-6,000 ft, or the deviation at the lookup altitude is below ISA−20°C or above
-ISA+20°C. The paper view only traces points supported by its two panels.
+The trace and the calculation use the same ratios. A partial trace stops at
+the first chart edge or end of the applicable wind guide. A red × marks
+the last supported point. It gives no final reading. Chart selection and
+printing never change the distance check.
+
+#### Headwind beyond the chart
+
+The AFM tables are for no wind. If the app's headwind correction takes either
+metric below the printed scale or beyond the available wind guide, the app
+uses the **no-wind table reference** for both run and distance for that phase.
+It applies surface and OM-C runway factors as usual. This is an app reference,
+not a published wind correction. No credit is taken from the chart edge.
+Reported wind, crosswind, wind warnings and the other phase are unchanged.
+A full-wind paper trace can stop even when the app's 50% headwind correction
+is still within the chart.
+
+The app withholds the phase check for unsupported tailwind corrections,
+pressure altitude above 6,000 ft, or a deviation at the lookup altitude
+below ISA−20°C or above ISA+20°C. Verify performance independently.
 
 #### Pressure altitude below zero
 

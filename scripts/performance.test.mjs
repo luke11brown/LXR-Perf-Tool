@@ -83,13 +83,78 @@ test("LGKM 13 at 1019 hPa and 8°C keeps actual temperature distinct from ISA fl
   close(table.result, table.start * 1.108);
 });
 
-test("no trace outside the available PA, temperature, wind or distance axes", () => {
+test("no final result outside the available PA, temperature, wind or distance axes", () => {
   const inputs = { pa: 0, dev: 0, component: 0, base: { run: 225, dist: 575 } };
   for (const changes of [{pa: -1}, {pa: 6001}, {dev: 21}, {dev: -21}, {component: 30}, {component: -5}, {component: 14}]) {
     const trace = app.traceData("landing_distance", { ...inputs, ...changes }, "app");
     assert.ok(trace.error);
     assert.equal(trace.result, undefined);
   }
+});
+
+test("LGAL 07 at 04018G28KT and Q1022 keeps the table check when the trace runs off scale", () => {
+  const air = app.performanceAtmosphere(10, 1022, 8);
+  const { headwind } = app.computeWindComponentsForHeading("040", 18, 73);
+  close(headwind, 15.096070223017634);
+  const landing = app.distanceBasis("landing", air, headwind, app.interpTOLD(air.pa, air.dev, data.landingTable));
+  assert.equal(landing.noWind, true);
+  assert.equal(landing.errors.length, 0);
+  assert.match(landing.reference, /0 ft reference .*No-wind reference/);
+  close(landing.credit, 0);
+  close(landing.inputs.base.run * app.windCorrectionFactor("landing_run", landing.credit), 225);
+  close(landing.inputs.base.dist * app.windCorrectionFactor("landing_distance", landing.credit), 575);
+  for (const mode of ["paper", "school", "app"]) {
+    for (const [key, floor] of [["landing_run", 180], ["landing_distance", 500]]) {
+      const trace = app.traceData(key, landing.inputs, mode);
+      assert.equal(trace.stoppedAt, "minimum");
+      assert.equal(trace.result, undefined);
+      const [k, m] = trace.path.at(-1);
+      close(m, floor);
+      close(trace.start * app.windCorrectionFactor(key, k), floor);
+      assert.ok(k < trace.wind && trace.path.every(([x, y]) => x <= k && y >= floor));
+      const svg = app.chartSvg(key, trace);
+      assert.doesNotMatch(svg, /NaN|undefined/);
+      assert.equal(svg.match(/<circle /g).length, 2);
+    }
+  }
+  const takeoff = app.distanceBasis("takeoff", air, headwind, app.interpTOLD(air.pa, air.dev, data.takeoffTable));
+  assert.equal(takeoff.noWind, false);
+  close(takeoff.credit, headwind / 2);
+  assert.equal(app.traceData("takeoff_run", takeoff.inputs, "paper").stoppedAt, "minimum");
+  close(app.traceData("takeoff_run", takeoff.inputs, "app").result, 200.60360161997517);
+});
+
+test("partial traces preserve upper limits, wind limits and invalid inputs without dropping tailwind", () => {
+  const air = app.performanceAtmosphere(0, 1013.25, 15);
+  const base = { run: 225, dist: 575 };
+  const tail = app.distanceBasis("landing", air, -5, base);
+  assert.ok(tail.errors.length > 0);
+  assert.equal(tail.noWind, false);
+  close(tail.credit, -7.5);
+  const upper = app.traceData("landing_distance", tail.inputs, "app");
+  assert.equal(upper.stoppedAt, "maximum");
+  close(upper.path.at(-1)[1], 660);
+  assert.equal(upper.result, undefined);
+  const wind = app.traceData("takeoff_run", { pa: 6000, dev: 0, component: 18 }, "paper");
+  assert.equal(wind.stoppedAt, "wind");
+  close(wind.path.at(-1)[0], 14);
+  assert.equal(wind.result, undefined);
+  for (const change of [{pa: 6001}, {dev: -21}, {dev: 21}]) {
+    const invalid = app.distanceBasis("landing", { ...air, ...change }, 20, base);
+    assert.equal(invalid.noWind, false);
+    assert.ok(invalid.errors.length);
+    assert.equal(app.traceData("landing_run", invalid.inputs, "app").path, undefined);
+  }
+});
+
+test("a trace ending exactly on the scale remains valid and zero wind has one point", () => {
+  const inputs = { pa: 0, dev: 0, component: 10, base: {run: 180 / 0.846} };
+  const edge = app.traceData("landing_run", inputs, "app");
+  close(edge.result, 180);
+  assert.equal(edge.error, undefined);
+  const calm = app.traceData("landing_run", { ...inputs, component: 0 }, "app");
+  assert.equal(calm.path.length, 1);
+  close(calm.result, inputs.base.run);
 });
 
 test("taxiway positions reflect both runway directions and the landing threshold", async () => {
