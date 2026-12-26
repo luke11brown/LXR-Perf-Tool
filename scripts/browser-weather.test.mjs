@@ -89,5 +89,11 @@ test("one METAR fetch fills the selected phase and identifies regional proxies",
     await button.onclick();
     assert.match(status.textContent, /Incomplete/);
     assert.deepEqual(values(), expected);
+
+    raw = "LGKV 302350Z 00000KT CAVOK 00/M01 Q1013";
+    await button.onclick();
+    assert.deepEqual(values(), arrival
+      ? { arrQnh: 1013, arrOat: 0, arrWindDir: "000", arrWindSpd: 0 }
+      : { qnh: 1013, oat: 0, windDir: "000", windSpd: 0 });
   }
 });
