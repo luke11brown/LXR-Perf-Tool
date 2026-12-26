@@ -54,3 +54,40 @@ test("stale snapshot falls through to the newest valid direct response", async (
   assert.equal(report.raw, metar);
   assert.equal(report.source, "AviationWeather");
 });
+
+test("one METAR fetch fills the selected phase and identifies regional proxies", async () => {
+  for (const arrival of [false, true]) {
+    const wx = client();
+    const fields = {};
+    const status = { textContent: "", append(value) { this.textContent += value.textContent ?? value; } };
+    const button = { id: arrival ? "fetchArrivalMetarBtn" : "fetchMetarBtn" };
+    const paste = {};
+    const panel = { querySelectorAll: () => [button], querySelector: () => paste };
+    wx.document = {
+      addEventListener() {},
+      createElement: tag => { assert.equal(tag, "span"); return {}; },
+      getElementById: id => fields[id] = { setCustomValidity() {} },
+    };
+    wx.window.setInterval = () => {};
+    wx.weatherControls = target => ({
+      arrival: target === "arrival", station: "LGKV", airport: arrival ? "LGKV" : "LGKM",
+      panel: (target === "arrival") === arrival ? panel : { querySelectorAll: () => [], querySelector: () => ({}) },
+      metar: status,
+    });
+    wx.calculateAll = () => {};
+    let raw = metar.replace("07003KT", "07003G15KT");
+    wx.requestWeather = async () => wx.readReport("metar", "LGKV", raw, "Snapshot", now);
+    wx.initializeWeatherButtons();
+    await button.onclick();
+    const values = () => Object.fromEntries(Object.entries(fields).map(([id, el]) => [id, el.value]));
+    const expected = arrival ? { arrQnh: 1018, arrOat: 8, arrWindDir: "070", arrWindSpd: 3 }
+      : { qnh: 1018, oat: 8, windDir: "070", windSpd: 3 };
+    assert.deepEqual(values(), expected);
+    assert.equal(status.textContent.includes("Regional proxy"), !arrival);
+    assert.match(status.textContent, /Filled/);
+    raw = "LGKV 302350Z 9999 M01/M08 Q1020 TEMPO 15012KT";
+    await button.onclick();
+    assert.match(status.textContent, /Incomplete/);
+    assert.deepEqual(values(), expected);
+  }
+});

@@ -88,6 +88,7 @@
     const METAR_STALE_MINUTES = 90;
     const TAF_ADVISORY_HOURS = 6;
     const weatherRequestGeneration = { departure: 0, arrival: 0 };
+    const weatherEdits = new WeakMap();
 
     async function loadRunwayPresets() {
       try {
@@ -566,8 +567,9 @@
 
       const station = getMetarStationFromRunway(runway);
       const proxy = station && station !== getRunwayIcao(runway);
-      find(".source").textContent = linked ? "Using takeoff runway and conditions. Select another preset or manual entry to edit."
-        : proxy ? station + " proxy · Enter local wind, OAT and QNH."
+      const proxyLabel = station + " proxy for " + getRunwayIcao(runway) + " · Verify local conditions.";
+      find(".source").textContent = linked ? "Using takeoff conditions. " + (proxy ? proxyLabel : "Select another runway to edit.")
+        : proxy ? proxyLabel
         : station ? station + " · Verify local conditions." : "Manual inputs · Select a preset to fetch weather.";
       find(".wx-actions").hidden = linked;
       find(".wx-actions").querySelectorAll("button:not(.paste)").forEach(btn => btn.hidden = !station);
@@ -629,7 +631,7 @@
           const field = event.target;
           if (field.tagName !== "INPUT") return;
           if (/windDir|windSpd|qnh|oat/i.test(field.id)) {
-            panel.dataset.weatherEdited = "true";
+            weatherEdits.set(panel, (weatherEdits.get(panel) || 0) + 1);
             const status = panel.querySelector(".report");
             if (status.textContent.startsWith("Weather inputs retained")) status.replaceChildren();
           }
@@ -885,7 +887,8 @@
           Date.now() - issue > (forecast ? 36 * 60 : METAR_STALE_MINUTES) * 60000) {
         throw new Error("Stale or invalid report time");
       }
-      const parsed = forecast ? parseTaf(text) : parseMetar(text);
+      // A trend or remark must never supply a missing observation.
+      const parsed = forecast ? parseTaf(text) : parseMetar(text.split(/\s+(?:BECMG|TEMPO|NOSIG|RMK)\b/, 1)[0]);
       if (parsed.windDir && Number(parsed.windDir) > 360) throw new Error("Invalid wind direction");
       if (!forecast && !parsed.windDir && !parsed.qnh && parsed.visibilityM === null) {
         throw new Error("Unrecognised METAR");
@@ -894,7 +897,7 @@
           parsed.validTo - parsed.validFrom > 36 * 3600000)) {
         throw new Error("Expired or invalid TAF");
       }
-      return { ...parsed, station: header[2], source };
+      return { ...parsed, raw: text, station: header[2], source };
     }
 
     async function getWeatherJson(url) {
@@ -953,7 +956,7 @@
     function resetWeather(target) {
       weatherRequestGeneration[target]++;
       const controls = weatherControls(target);
-      if (controls.metar.hasChildNodes() || controls.panel.dataset.weatherEdited) {
+      if (controls.metar.hasChildNodes() || weatherEdits.has(controls.panel)) {
         controls.metar.textContent = "Weather inputs retained. Verify for this runway.";
       }
       controls.taf.replaceChildren();
@@ -962,7 +965,18 @@
       else departureMetar = departureTaf = null;
     }
 
-    function displayReport(target, product, report) {
+    function applyMetar(arrival, report) {
+      const ids = arrival ? ["arrQnh", "arrOat", "arrWindDir", "arrWindSpd"] : ["qnh", "oat", "windDir", "windSpd"];
+      const values = [report.qnh, report.oat, report.windDir, report.windSpeed];
+      ids.forEach((id, i) => {
+        const input = document.getElementById(id);
+        input.value = values[i];
+        input.setCustomValidity("");
+      });
+      return " · Filled at " + formatUtcHm(new Date()) + "Z. Check local wind and gusts.";
+    }
+
+    function displayReport(target, product, report, autoFill = false) {
       const { arrival, airport, metar, taf } = weatherControls(target);
       const prefix = report.source + " · " + report.raw;
       const proxy = airport && report.station !== airport;
@@ -978,11 +992,12 @@
         const ageLabel = document.createElement("span");
         ageLabel.textContent = formatMetarAge(getMetarAgeMinutes(report.observedAt));
         metar.append(ageLabel);
-        if (proxy) {
-          metar.append(" · Regional only. Enter local conditions.");
-        } else if ([report.qnh, report.oat, report.windDir, report.windSpeed].includes(null)) {
-          metar.append(" · Incomplete. Enter conditions manually.");
-        } else {
+        if (proxy) metar.append(" · Regional proxy for " + airport + ". Local minima unassessed.");
+        if (!report.qnh || report.oat === null || !report.windDir || report.windSpeed === null) {
+          metar.append(" · Incomplete METAR. Inputs unchanged.");
+        } else if (autoFill) {
+          metar.append(applyMetar(arrival, report));
+        } else if (!proxy) {
           const apply = document.createElement("button");
           apply.textContent = "Use METAR conditions";
           apply.onclick = () => {
@@ -990,15 +1005,7 @@
               metar.textContent = "Stale METAR. Fetch again.";
               return;
             }
-            const ids = arrival ? ["arrQnh", "arrOat", "arrWindDir", "arrWindSpd"] : ["qnh", "oat", "windDir", "windSpd"];
-            const values = [report.qnh, report.oat, report.windDir, report.windSpeed];
-            ids.forEach((id, i) => {
-              const input = document.getElementById(id);
-              input.value = values[i];
-              input.setCustomValidity("");
-            });
-            metar.closest(".flight").dataset.weatherEdited = "true";
-            apply.replaceWith(" · Applied at " + formatUtcHm(new Date()) + "Z. Verify wind and gusts.");
+            apply.replaceWith(applyMetar(arrival, report));
             calculateAll();
           };
           metar.append(apply);
@@ -1039,13 +1046,17 @@
           button.onclick = async () => {
             const controls = weatherControls(target);
             const generation = weatherRequestGeneration[target];
+            const edits = weatherEdits.get(panel);
             const status = controls[product];
             status.textContent = "Fetching " + controls.station + " " + product.toUpperCase() + "…";
             button.disabled = true;
             panel.querySelector(".paste").disabled = true;
             try {
               const report = await requestWeather(product, controls.station);
-              if (generation === weatherRequestGeneration[target]) displayReport(target, product, report);
+              if (generation !== weatherRequestGeneration[target]) return;
+              const edited = edits !== weatherEdits.get(panel);
+              displayReport(target, product, report, product === "metar" && !edited);
+              if (product === "metar" && edited) status.append(" · Manual edits kept.");
             } catch {
               if (generation !== weatherRequestGeneration[target]) return;
               if (product === "metar") {

@@ -4,7 +4,7 @@ Static Elixir takeoff and landing performance app with optional M&B,
 weather cross-checks and a printable kneeboard summary.
 
 Takeoff opens blank. Select a runway or enter one manually, check its condition,
-enter the weather and tap Calculate. Landing mirrors the departure inputs until
+tap **Fetch METAR** or enter the weather, then tap **Calculate**. Landing mirrors the departure inputs until
 you select its own preset or manual entry. Calculate each phase separately.
 Edits clear affected results. The combined summary and PDF require both phases.
 The performance tables use the fixed AFM 630 kg reference. M&B is independent
@@ -223,11 +223,13 @@ Paste a single raw report from a trusted briefing if needed.
 
 The app checks station and report timestamps, using each snapshot product's own
 fetchedAt to resolve the month. METARs older than 90 minutes and expired TAFs
-are rejected. Review a complete on-field METAR and tap Use METAR conditions
-to transfer wind, temperature and QNH. Wind speed excludes gusts. Local edits
-remain possible. Minima checks use the editable wind fields, even before
-transfer. A regional proxy (e.g. LGKV for LGKM) cannot populate local inputs
-or establish local minima. Always verify against current approved sources.
+are rejected. **Fetch METAR** fills wind direction, sustained speed, OAT and
+QNH together. Check local conditions and gusts before tapping **Calculate**.
+Incomplete reports and failed requests leave inputs unchanged. Edits made
+while a fetch is in progress take priority. Linked landing fields follow takeoff.
+A regional proxy (e.g. LGKV for LGKM) can fill the fields but cannot establish
+local minima. Pasted on-field reports still offer a separate apply button.
+Always verify against current approved sources.
 
 ### Reliable free weather scheduling
 
