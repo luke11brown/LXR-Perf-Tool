@@ -110,13 +110,48 @@ test("taxiway positions reflect both runway directions and the landing threshold
 
 test("the graphic keeps the full runway and shows a wet shortfall independently", () => {
   const diagram = app.runwayDiagram(null, {
-    arrival: true, length: 850, start: 0, threshold: 0,
+    arrival: true, length: 850, start: 0, threshold: 0, roll: 215, distance: 560,
     rows: [["Dry LD", 560, 800], ["Wet LD", 560, 920]],
   }, 800, 850);
   assert.match(diagram, /850 m/);
   assert.match(diagram, /Dry LD/);
   assert.match(diagram, /Wet LD/);
   assert.match(diagram, /920 m<\/b> ×/);
-  assert.equal(diagram.match(/class="pin /g).length, 2);
+  assert.doesNotMatch(diagram, /NaN|undefined/);
+  assert.equal(diagram.match(/class="pin factored/g).length, 2);
+  assert.match(diagram, /class="pin roll"[^>]+215 m/);
+  assert.match(diagram, /class="pin primary"[^>]+560 m/);
   assert.equal(diagram.match(/class="pin primary"/g).length, 1);
+});
+
+test("OM-C C-5 standard takeoff places 1.25 × TODR on TORR at the intersection start", () => {
+  const { checks, rows } = app.takeoffRequirements(200, 400, 800, 800, 800);
+  assert.deepEqual(Array.from(checks[0]), ["TORA", 800, 500]);
+  assert.equal(checks.length, 1);
+  assert.deepEqual(Array.from(rows[0]), ["TORR", 200, 500]);
+  assert.deepEqual(Array.from(rows[1]), ["TODR", 400, null]);
+  const diagram = app.runwayDiagram(null, {
+    length: 1000, start: 200, threshold: 0, roll: 200, distance: 400, rows,
+  }, 500, 800);
+  assert.match(diagram, /class="used" style="left:20%;width:40%"/);
+  assert.match(diagram, /class="pin roll" style="left:40%"/);
+  assert.match(diagram, /class="pin primary" style="left:60%"/);
+  assert.match(diagram, /class="pin factored active-limit" style="left:70%/);
+  assert.match(diagram, /data-ratio="62.5" data-afm-ratio="50"/);
+});
+
+test("OM-C C-5 uses the AFM 50 ft distance for every stopway and clearway check", () => {
+  for (const roll of [200, 320]) {
+    // AFM TODR 400 m. ASDA 500 m would pass a check based on roll alone.
+    const { checks, rows } = app.takeoffRequirements(roll, 400, 500, 600, 500);
+    assert.equal(checks.length, 3);
+    assert.deepEqual(Array.from(checks, check => check[0]), ["TORA", "TODA", "ASDA"]);
+    [400, 460, 520].forEach((expected, i) => {
+      close(checks[i][2], expected);
+      close(rows[i][2], expected);
+    });
+    assert.deepEqual(Array.from(checks, ([, limit, req]) => limit >= req), [true, true, false]);
+    const stopway = app.takeoffRequirements(roll, 400, 390, 390, 520);
+    assert.deepEqual(Array.from(stopway.checks, ([, limit, req]) => limit >= req), [false, false, true]);
+  }
 });

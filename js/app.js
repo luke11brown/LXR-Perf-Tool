@@ -414,13 +414,35 @@
       return points.sort((a, b) => a.position - b.position);
     }
 
-    function runwayDiagram(runway, { length, start, threshold, arrival = false, rows, selected }, required, available) {
+    // Egnatia OM-C §1, C-5. All four checks use the unfactored AFM
+    // distance over 50 ft. Ground roll appears only on the AFM run bar.
+    function takeoffRequirements(roll, distance, tora, toda, asda) {
+      const declaredStopwayOrClearway = toda > tora || asda > tora;
+      const reqTora125 = distance * 1.25;
+      const reqTora100 = distance;
+      const reqToda115 = distance * 1.15;
+      const reqAsda130 = distance * 1.30;
+      const rows = declaredStopwayOrClearway ? [
+        ["TORR", roll, reqTora100, "TORA", tora],
+        ["TODR", distance, reqToda115, "TODA", toda],
+        ["ASDR", null, reqAsda130, "ASDA", asda],
+      ] : [
+        ["TORR", roll, reqTora125],
+        ["TODR", distance, null],
+      ];
+      const checks = declaredStopwayOrClearway
+        ? rows.map(([, , required, key, available]) => [key, available, required])
+        : [["TORA", tora, reqTora125]];
+      return { declaredStopwayOrClearway, reqTora125, reqTora100, reqToda115, reqAsda130, rows, checks };
+    }
+
+    function runwayDiagram(runway, { length, start, threshold, arrival = false, rows, selected, roll, distance }, required, available) {
       const parts = runwayDesignatorParts(runway);
       const near = parts ? String(parts.number).padStart(2, "0") + parts.suffix : "";
       const far = parts ? reciprocalRunwayDesignator(parts).split("_").pop() : "";
       // Preserve the runway end when a declared extension or a shortfall
       // pushes a distance beyond the pavement.
-      const axis = Math.max(length, ...rows.map(([, afm, omc, , limit]) => start + Math.max(afm, omc, limit || 0)));
+      const axis = Math.max(length, start + distance, start + roll, ...rows.map(([, afm, omc, , limit]) => start + Math.max(afm, omc, limit || 0)));
       const pct = m => (100 * m / axis) + "%";
       const taxiways = runwayTaxiways(runway, length, threshold, arrival, selected);
       const exits = taxiways.map(({ name, position, distance, selected }) =>
@@ -430,41 +452,47 @@
         label, afm, omc, key, limit,
         active: omc === required && limit === available,
         over: omc > limit,
-        tone: omc > limit ? "var(--bad)" : ["#5be6bc", "#84bdff", "#d3abff"][index],
+        tone: ["#5be6bc", "#84bdff", "#d3abff"][index],
       }));
       const bars = lanes.map(({ label, afm, omc, key, limit, active, over, tone }) => {
-        return `<div class="distance-row${active ? " current" : ""}" style="--tone:${tone}">
+        return `<div class="distance-row${active ? " current" : ""}${over ? " over" : ""}" data-check="${key || (arrival ? "LDA" : omc !== null ? "TORA" : "")}" style="--tone:${tone}">
           <div class="lane"><div class="lane-base" style="left:${pct(start)};width:${pct(limit)}">
             <i style="width:${100 * (afm || 0) / limit}%"></i>
-            ${omc !== null ? `<b style="left:${100 * (afm || 0) / limit}%;width:${100 * (omc - (afm || 0)) / limit}%"></b>` : ""}
+            ${omc !== null && omc !== afm ? `<b style="left:${100 * (afm || 0) / limit}%;width:${100 * (omc - (afm || 0)) / limit}%"></b>` : ""}
           </div></div>
           <div class="lane-values">
             <strong>${label}</strong>
-            ${afm !== null ? `<span>AFM <b>${Math.ceil(afm)} m</b></span>` : ""}
-            ${omc !== null ? `<span class="omc">OM-C${!arrival && !key ? " TORA" : ""} <b>${Math.ceil(omc)} m</b>${over ? " ×" : ""}</span>` : ""}
+            ${afm !== null ? `<span class="afm">AFM <b>${Math.ceil(afm)} m</b></span>` : ""}
+            ${omc !== null ? `<span class="omc">OM-C <b>${Math.ceil(omc)} m</b>${over ? " ×" : ""}</span>` : ""}
             ${key ? `<span>${key} <b>${Math.floor(limit)} m</b></span>` : ""}
           </div>
         </div>`;
       }).join("");
       const offset = arrival ? threshold : 0;
       const span = length - offset;
-      const pins = lanes.map(({ omc, active, tone }) => {
-        if (!arrival && !active) return "";
-        return `<div class="pin ${active ? "primary" : ""}" style="left:${pct(start + omc)};color:${tone}"></div>`;
+      // The pavement shows the AFM run and 50 ft distance. Keep factored
+      // checks separate, even when ASDA is the limiting declared distance.
+      const pins = lanes.map(({ omc, active, tone, over }) => {
+        if (omc === null || omc === roll || omc === distance) return "";
+        return `<div class="pin factored${active ? " active-limit" : ""}" style="left:${pct(start + omc)};color:${over ? "var(--bad)" : tone}"></div>`;
       }).join("");
-      return `<div class="runway-track${exits ? " has-taxiways" : ""}" data-ratio="${Math.min(100, required / available * 100)}%">
+      const ratio = value => Math.min(100, value / available * 100);
+      return `<div class="runway-track${exits ? " has-taxiways" : ""}" data-ratio="${ratio(required)}" data-afm-ratio="${ratio(distance)}">
         <div class="pavement" style="width:${pct(length)}">
-          <div class="used" style="left:${100 * start / length}%;width:${100 * Math.min(length - start, required) / length}%"></div>
+          <div class="used" style="left:${100 * start / length}%;width:${100 * Math.min(length - start, distance) / length}%"></div>
           ${threshold ? `<div class="displaced" style="width:${100 * threshold / length}%"></div>` : ""}
           <div class="strip" style="left:${100 * threshold / length}%"><i></i><span>${near}</span><em>${far}</em></div>
         </div>
         ${exits ? `<div class="taxiway-caption">${arrival ? "Vacates" : "Taxiways"}</div>` : ""}
         ${exits}${pins}
+        <div class="pin roll" style="left:${pct(start + roll)}" title="AFM ground run · ${Math.ceil(roll)} m"></div>
+        <div class="pin primary" style="left:${pct(start + distance)}" title="AFM distance over 50 ft · ${Math.ceil(distance)} m"></div>
       </div>
       <div class="scale" style="margin-left:${pct(offset)};width:${pct(span)}">
         <span>0 m</span><span>${Math.floor(span / 2)} m</span><span>${Math.floor(span)} m</span>
       </div>
       ${threshold ? `<div class="threshold-note">Displaced threshold · ${Math.round(threshold)} m</div>` : ""}
+      <div class="runway-key"><span>AFM run</span><span>AFM 50 ft</span><span>OM-C</span><small>OM-C wind applied</small></div>
       ${bars}`;
     }
 
@@ -597,7 +625,7 @@
       find(".runway-name").textContent = label + (start ? " / " + start.label : "");
       find(".results").classList.toggle("limited", limited);
       find(".metrics").innerHTML = [
-        ["Required", Math.ceil(required)],
+        ["OM-C required", Math.ceil(required)],
         [key + " available", Math.floor(available)],
         [limited ? "Shortfall" : "Margin", (limited ? "−" : "+") + Math.abs(margin)],
       ].map(([name, value]) => `<div>${name}<strong>${value} <small>m</small></strong></div>`).join("");
@@ -1967,16 +1995,14 @@
       document.getElementById("roc").textContent = round(roc, 0);
 
       // OM-C factored runway requirements.
-      const reqTora125 = toDist * 1.25;       // OM-C factor / balanced-field check
-      const reqToraRun = toRun;               // with stopway: TORA >= AFM run
-      const reqToda115 = toDist * 1.15;       // TODA >= 1.15 * TODR
-      const reqAsda130 = toRun * 1.3;         // ASDA >= 1.3 * AFM run
+      const takeoff = takeoffRequirements(toRun, toDist, runwayTora, runwayToda, runwayAsda);
+      const { declaredStopwayOrClearway, reqTora125, reqTora100, reqToda115, reqAsda130 } = takeoff;
 
       const reqLdaDry = ldgDistDry / 0.7;        // LDR dry (OM-C): AFM LDR dry must fit in 70% LDA
       const reqLdaWet = ldgDistWet * 1.15 / 0.7; // LDR wet (OM-C): wet factor before 70% LDA check
 
       document.getElementById("reqTora125").textContent = Math.ceil(reqTora125);
-      document.getElementById("reqToraRun").textContent = Math.ceil(reqToraRun);
+      document.getElementById("reqTora100").textContent = Math.ceil(reqTora100);
       document.getElementById("reqToda115").textContent = Math.ceil(reqToda115);
       document.getElementById("reqAsda130").textContent = Math.ceil(reqAsda130);
 
@@ -1990,11 +2016,10 @@
       }
 
       const tora125Ok = reqTora125 <= runwayTora;
-      const toraRunOk = reqToraRun <= runwayTora;
+      const tora100Ok = reqTora100 <= runwayTora;
       const toda115Ok = reqToda115 <= runwayToda;
       const asda130Ok = reqAsda130 <= runwayAsda;
-      const declaredStopwayOrClearway = runwayToda > runwayTora || runwayAsda > runwayTora;
-      const stopwayOk = toraRunOk && toda115Ok && asda130Ok;
+      const stopwayOk = tora100Ok && toda115Ok && asda130Ok;
       const activeTakeoffOk = declaredStopwayOrClearway ? stopwayOk : tora125Ok;
 
       const noStopwayBlock = document.getElementById("takeoffNoStopwayBlock");
@@ -2035,7 +2060,7 @@
       let takeoffLimiting = [];
       if (!activeTakeoffOk) {
         if (declaredStopwayOrClearway) {
-          if (!toraRunOk) takeoffLimiting.push(`TORA ${round(runwayTora, 0)} m < TORR ${Math.ceil(reqToraRun)} m`);
+          if (!tora100Ok) takeoffLimiting.push(`TORA ${round(runwayTora, 0)} m < TORR ${Math.ceil(reqTora100)} m`);
           if (!toda115Ok) takeoffLimiting.push(`TODA ${round(runwayToda, 0)} m < TODR ${Math.ceil(reqToda115)} m`);
           if (!asda130Ok) takeoffLimiting.push(`ASDA ${round(runwayAsda, 0)} m < ASDR ${Math.ceil(reqAsda130)} m`);
         } else {
@@ -2067,20 +2092,11 @@
         component: headwind, base: baseTO,
         diagram: {
           length: fullTora, threshold: Math.max(0, fullTora - depRunwayLda),
-          start: fullTora - runwayTora, selected: depIntersection,
-          rows: declaredStopwayOrClearway ? [
-            ["TORR", toRun, reqToraRun, "TORA", runwayTora],
-            ["TODR", toDist, reqToda115, "TODA", runwayToda],
-            ["ASDR", null, reqAsda130, "ASDA", runwayAsda],
-          ] : [
-            ["TORR", toRun, null],
-            ["TODR", toDist, reqTora125],
-          ],
+          start: fullTora - runwayTora, selected: depIntersection, roll: toRun, distance: toDist,
+          rows: takeoff.rows,
         },
         runway: getSelectedRunway("savedRunwaySelect"),
-        checks: declaredStopwayOrClearway
-          ? [["TORA", runwayTora, reqToraRun], ["TODA", runwayToda, reqToda115], ["ASDA", runwayAsda, reqAsda130]]
-          : [["TORA", runwayTora, reqTora125]],
+        checks: takeoff.checks,
         figures: [["TORR · AFM", Math.ceil(toRun)], ["TODR · AFM", Math.ceil(toDist)], ["Climb · 76 kt", Math.round(roc), "ft/min"]],
         direction: windDirRaw, heading: rwHeading, speed: windSpd, warnings: depWindWarnings, pa, isaDev,
       });
@@ -2090,6 +2106,7 @@
         component: arrHeadwind, base: baseLDG,
         runway: arrivalRunway,
         diagram: {
+          roll: usingWet ? ldgRunWet : ldgRunDry, distance: activeLdgDist,
           arrival: true, wet: usingWet, length, threshold: length - runwayLda, start: length - runwayLda,
           rows: [
             ["Dry LD", ldgDistDry, reqLdaDry],
@@ -2097,7 +2114,11 @@
           ],
         },
         checks: [["LDA", runwayLda, activeReqLdaVal]],
-        figures: [["Run · AFM", Math.ceil(usingWet ? ldgRunWet : ldgRunDry)], ["LDR · AFM", Math.ceil(activeLdgDist)], [usingWet ? "Dry · OM-C" : "Wet · OM-C", Math.ceil(usingWet ? reqLdaDry : reqLdaWet)]],
+        figures: [
+          ["Run · AFM", Math.ceil(usingWet ? ldgRunWet : ldgRunDry)],
+          [usingWet ? "Wet LD · AFM" : "Dry LD · AFM", Math.ceil(activeLdgDist)],
+          [usingWet ? "Dry LD · AFM" : "Wet LD · AFM", Math.ceil(usingWet ? ldgDistDry : ldgDistWet)],
+        ],
         direction: arrWindDirRaw, heading: arrHeading, speed: arrWindSpd, warnings: arrWindWarnings, pa: arrPa, isaDev: arrIsaDev,
       });
       const invalid = !takeoffReady || !landingReady;
@@ -2118,12 +2139,8 @@
 
       const toOk = activeTakeoffOk;
       const sumPerfToText = declaredStopwayOrClearway
-        ? (toOk
-          ? `OK – non-balanced field declared-distance checks pass: TORA ≥ TORR ${Math.ceil(reqToraRun)} m, TODA ≥ TODR ${Math.ceil(reqToda115)} m, ASDA ≥ ASDR ${Math.ceil(reqAsda130)} m.`
-          : `NOT OK – one or more non-balanced field declared-distance checks fail: TORA ≥ TORR ${Math.ceil(reqToraRun)} m, TODA ≥ TODR ${Math.ceil(reqToda115)} m, ASDA ≥ ASDR ${Math.ceil(reqAsda130)} m required.`)
-        : (toOk
-          ? `OK – balanced field: TORR (OM-C, 1.25 × AFM TODR = ${Math.ceil(reqTora125)} m) ≤ TORA ${round(runwayTora, 0)} m.`
-          : `NOT OK – balanced field: TORR (OM-C, 1.25 × AFM TODR = ${Math.ceil(reqTora125)} m) exceeds TORA ${round(runwayTora, 0)} m.`);
+        ? `${toOk ? "OK" : "NOT OK"} – Minimum TORA ${Math.ceil(reqTora100)} m, TODA ${Math.ceil(reqToda115)} m and ASDA ${Math.ceil(reqAsda130)} m based on AFM TODR.`
+        : `${toOk ? "OK" : "NOT OK"} – OM-C TORR (1.25 × AFM TODR) ${Math.ceil(reqTora125)} m ${toOk ? "≤" : ">"} TORA ${Math.floor(runwayTora)} m.`;
       setSummaryLine("sumPerfTo", sumPerfToText, toOk);
 
       const ldgCriterionOk = usingWet ? ldaWetOk : ldaDryOk;
@@ -2369,11 +2386,12 @@
       const depWindBad = hasLimitWarning("depWindLimitWarn");
       const arrWindBad = hasLimitWarning("arrWindLimitWarn");
       const declaredStopwayOrClearwayReport = document.getElementById("takeoffStopwayBlock").style.display !== "none";
-      const reqToraBad = declaredStopwayOrClearwayReport ? startsNotOk("reqStopwayStatus") : startsNotOk("reqTora125Status");
-      const todaAsdaBad = declaredStopwayOrClearwayReport && startsNotOk("reqStopwayStatus");
+      const failedCheck = key => !!document.querySelector(`#tab-takeoff .distance-row.over[data-check="${key}"]`);
+      const reqToraBad = declaredStopwayOrClearwayReport ? failedCheck("TORA") : startsNotOk("reqTora125Status");
+      const todaAsdaBad = declaredStopwayOrClearwayReport && (failedCheck("TODA") || failedCheck("ASDA"));
       const ldaDryBad = startsNotOk("reqLdaDryStatus");
       const ldaWetBad = startsNotOk("reqLdaWetStatus");
-      const requiredTorrReport = declaredStopwayOrClearwayReport ? getText("reqToraRun") : getText("reqTora125");
+      const requiredTorrReport = declaredStopwayOrClearwayReport ? getText("reqTora100") : getText("reqTora125");
 
       function isaNotesForExport() {
         return [...document.querySelectorAll(".isa-note:not([hidden])")].map(note =>
@@ -2391,11 +2409,12 @@
         const condition = panel.querySelector(".source").textContent;
         const runway = panel.querySelector(".runway-name").textContent;
         const check = panel.querySelector(".checkline").textContent;
-        const ratio = panel.querySelector(".diagram .runway-track").dataset.ratio;
+        const { ratio, afmRatio } = panel.querySelector(".diagram .runway-track").dataset;
         return `<h2>${name} · ${escHtml(runway)}</h2>
           <div class="box ${results.classList.contains("limited") ? "bad" : ""}">
             <div class="distance">${metrics}</div>
-            <div class="gauge"><div style="width:${ratio}"></div></div>
+            <div>Solid · AFM 50 ft distance &nbsp; Dashed · OM-C requirement</div>
+            <div class="gauge"><i style="width:${afmRatio}%"></i><b style="width:${ratio - afmRatio}%"></b></div>
             <strong>${escHtml(check)}</strong>
             <p>${escHtml(condition)}</p>
             ${warning ? `<p class="bad">${escHtml(warning)}</p>` : ""}
@@ -2426,8 +2445,9 @@
     .box { background: #ffffff; border: 1px solid #bfdbfe; border-top: 3px solid #38bdf8; border-radius: 5px; padding: 4px; break-inside: avoid; }
     .distance { display: grid; grid-template-columns: repeat(3, 1fr); padding: 7px 2px; }
     .distance b { display: block; font-size: 16px; margin-top: 2px; }
-    .gauge { border: 1px solid #475569; margin: 4px 0 9px; }
-    .gauge div { border-top: 7px solid currentColor; }
+    .gauge { display: flex; border: 1px solid #475569; margin: 4px 0 9px; }
+    .gauge i { border-top: 7px solid currentColor; }
+    .gauge b { border-top: 7px dashed currentColor; }
     ${includeLoad ? "" : ".perf, .distance { font-size: 11px; line-height: 1.35; }"}
     .box.wb { border-top-color: #22c55e; }
     .box.perf { border-top-color: #8b5cf6; }

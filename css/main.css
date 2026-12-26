@@ -750,7 +750,7 @@ main { margin-block: 0; padding-top: 23px; }
 .topbar { height: 62px; }
 h1, h2, h3, h4 { margin: 0; }
 h1 { font-size: 23px; font-style: italic; letter-spacing: -.6px; }
-h1 svg { width: 38px; }
+h1 img { display: block; }
 button, label, .card h2 { font-family: inherit; text-transform: none; letter-spacing: 0; }
 button { font-size: 14px; font-weight: 600; justify-content: center; padding: 0 14px; min-height: 42px; }
 button svg, h3 svg {
@@ -837,7 +837,7 @@ input[type=number]::-webkit-inner-spin-button { appearance: none; }
 .calculate:hover { background: #1583f2; }
 .runway-name { color: var(--data); font-size: 16px; font-weight: 600; }
 .metrics, .figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.metrics { margin: 24px 0 32px; }
+.figures { margin: 24px 0 30px; }
 .metrics > div, .figures > div {
   display: grid;
   gap: 6px;
@@ -864,7 +864,6 @@ input[type=number]::-webkit-inner-spin-button { appearance: none; }
 .pavement { position: relative; height:100%; background:#3c424b; border-block: 2px solid #b7c3d0; }
 .used, .displaced, .strip { position: absolute; inset-block: 0; }
 .used { background: #245a91; }
-.limited .used { background: #812f39; }
 .displaced { border-right: 2px solid white; background: repeating-linear-gradient(125deg,#1119 0 5px,#ffffff22 5px 10px); }
 .strip { right:0; display:flex; align-items:center; justify-content:space-between; }
 .strip::before, .strip::after {
@@ -887,11 +886,21 @@ input[type=number]::-webkit-inner-spin-button { appearance: none; }
 .taxiway b { display:inline-block; font-size:13px; text-align:center; min-width:20px; padding:1px 3px; border:1px solid; border-radius:4px; }
 .taxiway .chosen b { background:#ffd36b; color:#191a1c; border-color:#ffd36b; }
 .pin { top:0; width:2px; background:currentColor; box-shadow: 0 0 2px #172633; }
-.pin.primary { width:3px; top:-4px; bottom:-4px; }
+.pin.roll { color:#5be6bc; width:3px; }
+.pin.factored { background:none; border-left:2px dashed; box-shadow:none; opacity:.86; }
+.pin.active-limit { border-left-width:3px; }
+.pin.primary { color:#97d1ff; width:3px; top:-4px; bottom:-4px; }
 .pin.primary::before { content:""; position:absolute; top:-5px; left:50%; transform:translateX(-50%); border:6px solid transparent; border-top-color:currentColor; }
 .scale { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; padding-top: 11px; background: repeating-linear-gradient(to right,#747b84 0 1px,transparent 1px 10%) 0 4px / 100% 4px no-repeat; }
 .threshold-note { color:var(--muted); font-size:12px; padding-top:5px; }
+.runway-key { display:flex; flex-wrap:wrap; gap:6px 16px; margin-top:12px; color:var(--muted); font-size:12px; }
+.runway-key small { font: inherit; margin-left:auto; }
+.runway-key span { display:flex; gap:6px; align-items:center; }
+.runway-key span::before { content:""; width:19px; border-top:3px solid #5be6bc; }
+.runway-key span:nth-child(2)::before { border-color:#97d1ff; }
+.runway-key span:last-of-type::before { border-top:2px dashed; }
 .distance-row { margin-top: 13px; color:var(--tone); }
+.distance-row.over .lane b, .distance-row.over .omc, .distance-row.over .omc b { color:var(--bad); }
 .lane, .lane-base { height: 5px; position: relative; }
 .lane-base { background:#444c59; border-radius:2px; }
 .lane-base::after { content:""; position:absolute; right:0; top:-2px; height:9px; width:1px; background:#a3adba; }
@@ -901,9 +910,12 @@ input[type=number]::-webkit-inner-spin-button { appearance: none; }
 .lane-values strong { min-width:54px; }
 .lane-values span { white-space:nowrap; color:var(--muted); }
 .lane-values b { color:var(--text); }
-.lane-values .omc b { color:var(--tone); }
+.lane-values .afm b { color:var(--tone); font-size:1.12em; }
+.lane-values .omc b { color:var(--muted); }
 .current .lane-values strong::before { content:"▸ "; }
 @media (max-width:480px) {
+  .runway-key { font-size:11px; gap:5px 10px; }
+  .runway-key span::before { width:14px; }
   .lane-values { gap:4px 8px; font-size:12px; }
   .lane-values strong { min-width:45px; }
   .taxiway span, .taxiway-caption { font-size:11px; }
@@ -914,8 +926,10 @@ input[type=number]::-webkit-inner-spin-button { appearance: none; }
   .runway-track.has-taxiways { margin-top:48px; }
 }
 .checkline { font-weight: 600; margin: 19px 0; font-size: 15px; }
-.figures { border-block: 1px solid var(--border); padding-block: 23px; }
-.figures b { font-size: 22px; }
+.metrics { border-block: 1px solid var(--border); padding-block: 17px; }
+.metrics strong { font-size: 22px; }
+.figures > div:first-child b { color:#5be6bc; }
+.figures > div:nth-child(2) b { color:#97d1ff; }
 .wind { gap: 19px; margin-block: 21px; font-size: 14px; color: var(--muted); line-height: 1.5; }
 .wind h4 { font-size: 16px; color: white; margin-bottom: 4px; }
 .wind svg { width: 86px; flex-shrink: 0; color: #ced9e6; fill: #181c22; stroke: #626b76; }
@@ -931,8 +945,8 @@ footer { padding: 18px 0; text-align: center; }
   .weather-fields { border: none; margin: 0; padding: 0; }
   .calculate { grid-column: 1 / -1; }
   .tab-button { flex-direction: column; gap: 4px; font-size: 13px; padding: 0; }
-  .metrics { margin-block: 16px 23px; }
-  .figures { padding-block: 15px; }
+  .figures { margin-block: 16px 23px; }
+  .metrics { padding-block: 15px; }
   .wind { margin-block: 13px; }
 }
 @media (max-width: 780px) {
@@ -948,7 +962,8 @@ footer { padding: 18px 0; text-align: center; }
   .phase-heading span { font-size: 12px; }
   .tab-button { font-size: 12px; }
   .metrics > div, .figures > div { font-size: 12px; }
-  .metrics strong, .figures b { font-size: 19px; }
+  .metrics strong { font-size: 18px; }
+  .figures b { font-size: 21px; }
   .figures small, .metrics small { font-size: 12px; }
   .wind svg { width: 60px; }
   .wind { gap: 12px; font-size: 13px; }
@@ -976,8 +991,8 @@ footer { padding: 18px 0; text-align: center; }
   main { padding-top: 14px; }
   .entry .field { margin-top: 10px; }
   .weather-fields { padding-top: 12px; margin-top: 14px; }
-  .metrics { margin-block: 20px 26px; }
-  .figures { padding-block: 18px; }
+  .figures { margin-block: 20px 26px; }
+  .metrics { padding-block: 14px; }
   .wind { margin-block: 15px; }
   .tab-button { height: 58px; }
 }

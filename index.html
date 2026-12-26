@@ -12,14 +12,14 @@
   <script async src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
-  <link rel="stylesheet" href="./css/main.css?v=6" />
+  <link rel="stylesheet" href="./css/main.css?v=7" />
 </head>
 
 <body>
 
   <header>
     <div class="topbar">
-      <h1><svg viewBox="0 0 45 32" aria-hidden="true"><path fill="#329aff" d="M0 6L45 0 31 9H6zM8 13h22l-7 6H13zM15 22h11l-6 7z"/></svg>Elixir</h1>
+      <h1><img src="./favicon.svg" alt="" width="46" height="46">Elixir</h1>
       <nav class="tab-nav" aria-label="App sections">
         <button class="tab-button active" aria-pressed="true" data-tab-target="tab-takeoff"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 21h20M3 11l3 3 15-6c2-1 1-4-2-3l-6 2-6-4-2 1 4 5-4 2-3-2z"/></svg>Takeoff</button>
         <button class="tab-button" aria-pressed="false" data-tab-target="tab-landing"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 21h20M2 7l1 6 16 4c3 1 4-2 1-3l-6-2-4-8-2-1 1 8-4-1-2-4z"/></svg>Landing</button>
@@ -152,10 +152,10 @@
           <div class="invalid" hidden>Check the highlighted fields before calculating.</div>
           <div class="results" hidden>
             <div class="result-head"><h3>Takeoff results</h3><span class="runway-name"></span></div>
-            <div class="metrics" aria-live="polite"></div>
+            <div class="figures" aria-live="polite"></div>
             <div class="diagram"></div>
             <div class="checkline"></div>
-            <div class="figures"></div>
+            <div class="metrics" aria-live="polite"></div>
             <div class="isa-note" hidden></div>
             <button class="trace-open" type="button">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18M7 17V9h6l4 5h4"/></svg>
@@ -200,22 +200,22 @@
                 <div class="res-title">OM-C – Take-off factors</div>
                 <div class="res-main">
                   <div id="takeoffNoStopwayBlock">
-                    <div>Balanced field:</div>
+                    <div>Without a stopway or clearway</div>
                     <div>TORR (OM-C): <strong><span id="reqTora125"></span> m</strong></div>
                     <div><span class="muted">1.25 × AFM TODR</span></div>
                     <div>Status: <span id="reqTora125Status"></span></div>
                   </div>
 
                   <div id="takeoffStopwayBlock">
-                    <div>Non-balanced field, all applicable declared-distance checks must pass:</div>
-                    <div>- TORA ≥ TORR (<span id="reqToraRun"></span> m)</div>
-                    <div>- TODA ≥ TODR, 1.15 × AFM TODR (<span id="reqToda115"></span> m)</div>
-                    <div>- ASDA ≥ ASDR, 1.3 × TORR (<span id="reqAsda130"></span> m)</div>
+                    <div>With a stopway or clearway, all three checks must pass.</div>
+                    <div>- TORA ≥ AFM TODR (<span id="reqTora100"></span> m)</div>
+                    <div>- TODA ≥ 1.15 × AFM TODR (<span id="reqToda115"></span> m)</div>
+                    <div>- ASDA ≥ 1.30 × AFM TODR (<span id="reqAsda130"></span> m)</div>
                     <div>Status: <span id="reqStopwayStatus"></span></div>
                   </div>
                 </div>
                 <div class="res-sub" id="takeoffTrainingNote">
-                  Use the 1.25 × AFM TODR TORA check for balanced field. For non-balanced field, use the declared-distance method.
+                  OM-C §1, p. C-5 uses the AFM takeoff distance over 50 ft for each check. Level runway assumed. Verify slope separately.
                 </div>
               </div>
 
@@ -327,10 +327,10 @@
           <div class="invalid" hidden>Check the highlighted fields before calculating.</div>
           <div class="results" hidden>
             <div class="result-head"><h3>Landing results</h3><span class="runway-name"></span></div>
-            <div class="metrics" aria-live="polite"></div>
+            <div class="figures" aria-live="polite"></div>
             <div class="diagram"></div>
             <div class="checkline"></div>
-            <div class="figures"></div>
+            <div class="metrics" aria-live="polite"></div>
             <div class="isa-note" hidden></div>
             <button class="trace-open" type="button">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18M7 17V9h6l4 5h4"/></svg>
@@ -379,7 +379,7 @@
                   <div>Status: <span id="reqLdaWetStatus"></span></div>
                 </div>
                 <div class="res-sub">
-                  OM-C requires the AFM LDR to fit within 70% of LDA; wet landing applies ×1.15 before the 70% check. Both dry and wet values remain visible for weather awareness.
+                  OM-C §1, p. C-5 requires the dry AFM landing distance to fit within 70% of LDA. Wet conditions add a factor of 1.15. For a potentially contaminated runway, consult the HT or CFI.
                 </div>
               </div>
 
@@ -765,6 +765,6 @@
     <p class="trace-help">Print at 100% on A4. Check the 50 mm line against a ruler. Screen size varies with zoom.</p>
   </dialog>
   <script src="./js/charts.js?v=2" defer></script>
-  <script src="./js/app.js?v=7" defer></script>
+  <script src="./js/app.js?v=8" defer></script>
 </body>
 </html>

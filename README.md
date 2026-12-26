@@ -21,8 +21,13 @@ For the reciprocal it is that intersection's TORA. Landing distances start at
 the landing threshold. These positions are visual estimates only. Verify
 usable exits, restrictions and distances against current airport charts.
 
-Solid bars show AFM distances. Dashed segments extend to the OM-C requirement.
-The triangle marks the active check. Landing shows both dry and wet distances.
+Solid lines mark the AFM-based ground run and distance over 50 ft. The triangle
+and shaded runway end at the 50 ft distance for the selected condition.
+The graphic uses the app's table temperature and OM-C wind. These are estimates,
+and can differ from the paper trace with actual OAT and full wind. Dashed lines
+show the OM-C requirements, which still govern the margin. The TORR bar shows
+the TORA check even though its requirement is derived from AFM TODR.
+Landing shows both dry and wet distances.
 Only a departure start with declared distances in the selected direction can
 be selected. Required distances round up to whole metres
 and margins round down. Checks use unrounded values.
@@ -162,12 +167,15 @@ does not establish permission to operate in that wind.
 
 ### OM-C runway factors
 
-After AFM distance, surface, and wind corrections, the app derives the OM-C
-runway requirements:
+Egnatia Aviation Operations Manual, Part C §1, p. C-5 (page revision OCT22
+in the AUG26 file). The takeoff base is the AFM distance over 50 ft after
+surface and wind correction, before OM-C distance factors. The app assumes
+a level runway at the 630 kg reference mass. Check slope and mass separately.
 
-- Balanced-field take-off check: TORA >= 1.25 x AFM TODR.
-- Declared-distance take-off checks, where stopway/clearway are relevant:
-  TORA >= AFM TORR, TODA >= 1.15 x AFM TODR, and ASDA >= 1.3 x AFM TORR.
+- Without a stopway or clearway, TORA ≥ 1.25 × AFM TODR.
+- When TODA or ASDA exceeds TORA, the app uses the stopway/clearway method.
+  All three checks must pass. TORA ≥ AFM TODR, TODA ≥ 1.15 × AFM TODR,
+  and ASDA ≥ 1.30 × AFM TODR.
 - Landing dry: LDA >= AFM LDR dry / 0.7.
 - Landing wet: LDA >= AFM LDR wet x 1.15 / 0.7.
 
