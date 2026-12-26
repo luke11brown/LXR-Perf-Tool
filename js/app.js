@@ -396,26 +396,76 @@
       return Array.isArray(runway?.intersections) ? runway.intersections : [];
     }
 
-    function runwayReferenceLength(runway, fallbackLda = 0) {
-      return Math.max(Number(runway?.tora) || 0, Number(runway?.lda) || 0, Number(fallbackLda) || 0);
+    // Distances share a physical axis. Reciprocal TORA is measured toward
+    // this runway's start, so it already gives the taxiway's position.
+    function runwayTaxiways(runway, length, threshold, arrival, selected) {
+      const points = [];
+      for (const direction of [runway, getReciprocalRunway(runway)]) {
+        for (const intersection of runwayIntersections(direction)) {
+          if (intersection.tora == null) continue;
+          const tora = Number(intersection.tora);
+          const position = direction === runway ? length - tora : tora;
+          if (!Number.isFinite(position) || position < (arrival ? threshold : 0) || position > length) continue;
+          const name = intersection.label || intersection.id || "TWY";
+          if (points.some(p => p.name === name && p.position === position)) continue;
+          points.push({ name, position, distance: position - (arrival ? threshold : 0), selected: intersection === selected });
+        }
+      }
+      return points.sort((a, b) => a.position - b.position);
     }
 
-    function thresholdOffsetForRunway(runway, fallbackLda = 0) {
-      const referenceLength = runwayReferenceLength(runway, fallbackLda);
-      const lda = Number(runway?.lda) || Number(fallbackLda) || referenceLength;
-      return Math.max(0, referenceLength - lda);
-    }
-
-    function arrivalVacateDistanceFromThreshold(runway, source, intersection, fallbackLda = 0) {
-      if (!runway || !intersection) return null;
-      const referenceLength = runwayReferenceLength(runway, fallbackLda);
-      const thresholdOffset = thresholdOffsetForRunway(runway, fallbackLda);
-      const intersectionTora = Number(intersection.tora);
-      if (!Number.isFinite(intersectionTora)) return null;
-      const distanceFromRunwayStart = source === "recip"
-        ? intersectionTora
-        : Math.max(0, referenceLength - intersectionTora);
-      return Math.max(0, distanceFromRunwayStart - thresholdOffset);
+    function runwayDiagram(runway, { length, start, threshold, arrival = false, rows, selected }, required, available) {
+      const parts = runwayDesignatorParts(runway);
+      const near = parts ? String(parts.number).padStart(2, "0") + parts.suffix : "";
+      const far = parts ? reciprocalRunwayDesignator(parts).split("_").pop() : "";
+      // Preserve the runway end when a declared extension or a shortfall
+      // pushes a distance beyond the pavement.
+      const axis = Math.max(length, ...rows.map(([, afm, omc, , limit]) => start + Math.max(afm, omc, limit || 0)));
+      const pct = m => (100 * m / axis) + "%";
+      const taxiways = runwayTaxiways(runway, length, threshold, arrival, selected);
+      const exits = taxiways.map(({ name, position, distance, selected }) =>
+        `<div class="taxiway" style="left:${pct(position)}"><span class="${selected ? "chosen" : ""}"><b>${escHtml(name)}</b> ${Math.round(distance)} m</span></div>`
+      ).join("");
+      const lanes = rows.map(([label, afm, omc, key, limit = available], index) => ({
+        label, afm, omc, key, limit,
+        active: omc === required && limit === available,
+        over: omc > limit,
+        tone: omc > limit ? "var(--bad)" : ["#5be6bc", "#84bdff", "#d3abff"][index],
+      }));
+      const bars = lanes.map(({ label, afm, omc, key, limit, active, over, tone }) => {
+        return `<div class="distance-row${active ? " current" : ""}" style="--tone:${tone}">
+          <div class="lane"><div class="lane-base" style="left:${pct(start)};width:${pct(limit)}">
+            <i style="width:${100 * (afm || 0) / limit}%"></i>
+            ${omc !== null ? `<b style="left:${100 * (afm || 0) / limit}%;width:${100 * (omc - (afm || 0)) / limit}%"></b>` : ""}
+          </div></div>
+          <div class="lane-values">
+            <strong>${label}</strong>
+            ${afm !== null ? `<span>AFM <b>${Math.ceil(afm)} m</b></span>` : ""}
+            ${omc !== null ? `<span class="omc">OM-C${!arrival && !key ? " TORA" : ""} <b>${Math.ceil(omc)} m</b>${over ? " ×" : ""}</span>` : ""}
+            ${key ? `<span>${key} <b>${Math.floor(limit)} m</b></span>` : ""}
+          </div>
+        </div>`;
+      }).join("");
+      const offset = arrival ? threshold : 0;
+      const span = length - offset;
+      const pins = lanes.map(({ omc, active, tone }) => {
+        if (!arrival && !active) return "";
+        return `<div class="pin ${active ? "primary" : ""}" style="left:${pct(start + omc)};color:${tone}"></div>`;
+      }).join("");
+      return `<div class="runway-track${exits ? " has-taxiways" : ""}" data-ratio="${Math.min(100, required / available * 100)}%">
+        <div class="pavement" style="width:${pct(length)}">
+          <div class="used" style="left:${100 * start / length}%;width:${100 * Math.min(length - start, required) / length}%"></div>
+          ${threshold ? `<div class="displaced" style="width:${100 * threshold / length}%"></div>` : ""}
+          <div class="strip" style="left:${100 * threshold / length}%"><i></i><span>${near}</span><em>${far}</em></div>
+        </div>
+        ${exits ? `<div class="taxiway-caption">${arrival ? "Vacates" : "Taxiways"}</div>` : ""}
+        ${exits}${pins}
+      </div>
+      <div class="scale" style="margin-left:${pct(offset)};width:${pct(span)}">
+        <span>0 m</span><span>${Math.floor(span / 2)} m</span><span>${Math.floor(span)} m</span>
+      </div>
+      ${threshold ? `<div class="threshold-note">Displaced threshold · ${Math.round(threshold)} m</div>` : ""}
+      ${bars}`;
     }
 
     function updateSelectOptions(selectId, options, emptyLabel, emptyValue = "none") {
@@ -458,30 +508,6 @@
       }));
       updateSelectOptions("depIntersectionSelect", depOptions, "Full length", "full");
       setControlVisible("depIntersectionControl", depOptions.length > 0);
-
-      const arrRunway = getArrivalRunwayForVisuals();
-      const reciprocalRunway = getReciprocalRunway(arrRunway);
-      const arrOptions = [
-        ...runwayIntersections(arrRunway).map((intersection, index) => ({
-          value: `arr:${index}`,
-          source: "arr",
-          index,
-          label: `${intersection.label || intersection.id || `Intersection ${index + 1}`} (${formatVacateDistanceForOption(arrRunway, "arr", intersection)})`,
-        })),
-        ...runwayIntersections(reciprocalRunway).map((intersection, index) => ({
-          value: `recip:${index}`,
-          source: "recip",
-          index,
-          label: `${intersection.label || intersection.id || `Intersection ${index + 1}`} (${formatVacateDistanceForOption(arrRunway, "recip", intersection)})`,
-        })),
-      ];
-      updateSelectOptions("arrVacateSelect", arrOptions, "None", "none");
-      setControlVisible("arrVacateControl", arrOptions.length > 0);
-    }
-
-    function formatVacateDistanceForOption(runway, source, intersection) {
-      const distance = arrivalVacateDistanceFromThreshold(runway, source, intersection, Number(runway?.lda) || 0);
-      return distance === null ? "distance unknown" : `${round(distance, 0)} m from threshold`;
     }
 
     function updateWeatherMinimaControls() {
@@ -499,37 +525,14 @@
       return runwayIntersections(runway)[index] || null;
     }
 
-    function getSelectedArrivalVacate() {
-      const select = document.getElementById("arrVacateSelect");
-      const runway = getArrivalRunwayForVisuals();
-      if (!select || !runway || select.value === "none") return null;
-      const selected = select.selectedOptions[0];
-      const source = selected?.dataset.source;
-      const index = Number(selected?.dataset.index);
-      const reciprocalRunway = getReciprocalRunway(runway);
-      const intersection = source === "recip"
-        ? runwayIntersections(reciprocalRunway)[index]
-        : runwayIntersections(runway)[index];
-      if (!intersection) return null;
-      const distanceFromThreshold = arrivalVacateDistanceFromThreshold(runway, source, intersection, Number(runway.lda) || 0);
-      if (distanceFromThreshold === null) return null;
-      return {
-        ...intersection,
-        distanceFromThreshold,
-        label: intersection.label || intersection.id || "Intersection",
-      };
-    }
-
     function getMetarStationFromRunway(runway) {
-      const source = runway?.metarStation || runway?.icao || runway?.id || runway?.label || "";
-      const match = String(source).toUpperCase().match(/\b[A-Z]{4}\b|^[A-Z]{4}/);
-      return match ? match[0] : "";
+      const station = String(runway?.metarStation || getRunwayIcao(runway)).trim().toUpperCase();
+      return /^[A-Z0-9]{4}$/.test(station) ? station : "";
     }
 
     function getRunwayIcao(runway) {
       const source = runway?.icao || runway?.id || runway?.label || "";
-      const match = String(source).toUpperCase().match(/\b[A-Z]{4}\b|^[A-Z]{4}/);
-      return match ? match[0] : "";
+      return String(source).trim().toUpperCase().match(/^[A-Z0-9]{4}/)?.[0] || "";
     }
 
     // Results are committed independently. Recomputing the shared workspace
@@ -547,7 +550,7 @@
         (panel.id === "tab-landing" && arrivalUsesDepartureRunway && document.querySelector("#tab-takeoff .entry :invalid"));
     }
 
-    function renderPhase(id, { runway, checks, figures, direction, heading, speed, warnings, pa, isaDev, component, base }) {
+    function renderPhase(id, { runway, checks, diagram, figures, direction, heading, speed, warnings, pa, isaDev, component, base }) {
       const panel = document.getElementById(id);
       const find = selector => panel.querySelector(selector);
       const arrival = id === "tab-landing";
@@ -566,11 +569,10 @@
       }
 
       const station = getMetarStationFromRunway(runway);
-      const proxy = station && station !== getRunwayIcao(runway);
-      const proxyLabel = station + " proxy for " + getRunwayIcao(runway) + " · Verify local conditions.";
-      find(".source").textContent = linked ? "Using takeoff conditions. " + (proxy ? proxyLabel : "Select another runway to edit.")
-        : proxy ? proxyLabel
-        : station ? station + " · Verify local conditions." : "Manual inputs · Select a preset to fetch weather.";
+      const observation = arrival && !linked ? arrivalMetar : departureMetar;
+      const source = observation ? weatherBasis(observation)
+        : station ? "Weather station " + station + " · Verify local conditions." : "Manual inputs · Select a preset to fetch weather.";
+      find(".source").textContent = (linked ? "Using takeoff conditions. " : "") + source;
       find(".wx-actions").hidden = linked;
       find(".wx-actions").querySelectorAll("button:not(.paste)").forEach(btn => btn.hidden = !station);
       if (!ready) return false;
@@ -590,7 +592,6 @@
       const [key, available, required] = checks.reduce((a, b) => a[1] - a[2] <= b[1] - b[2] ? a : b);
       const margin = Math.floor(available - required);
       const limited = margin < 0;
-      const parts = runwayDesignatorParts(runway);
       const start = !arrival && getSelectedDepartureIntersection();
       const label = runway?.label || "Manual runway";
       find(".runway-name").textContent = label + (start ? " / " + start.label : "");
@@ -600,13 +601,12 @@
         [key + " available", Math.floor(available)],
         [limited ? "Shortfall" : "Margin", (limited ? "−" : "+") + Math.abs(margin)],
       ].map(([name, value]) => `<div>${name}<strong>${value} <small>m</small></strong></div>`).join("");
-      find(".strip").style.setProperty("--used", Math.min(100, required / available * 100) + "%");
-      find(".strip span").textContent = parts ? String(parts.number).padStart(2, "0") + parts.suffix : "";
-      find(".strip em").textContent = parts ? reciprocalRunwayDesignator(parts).split("_").pop() : "";
-      find(".scale").innerHTML = `<span>0 m</span><span>${Math.floor(available / 2)} m</span><span>${Math.floor(available)} m</span>`;
+      if (!blocked) {
+        find(".diagram").innerHTML = runwayDiagram(runway, diagram, required, available);
+      }
       find(".checkline").textContent = blocked ? "Distance check unavailable · verify with the AFM"
         : (limited ? "×  Insufficient " : "✓  Within ") + key +
-          " · OM-C distance check" + (checks.length > 1 ? " (smallest margin)" : "");
+          (arrival ? (diagram.wet ? " · Wet" : " · Dry") : "") + " · OM-C distance check" + (checks.length > 1 ? " (smallest margin)" : "");
       find(".results").classList.toggle("caution", blocked || warnings.length > 0);
       if (blocked) warnings.push(...new Set(errors));
       setWindWarning(find(".inline-warning"), warnings);
@@ -976,15 +976,23 @@
       return " · Filled at " + formatUtcHm(new Date()) + "Z. Check local wind and gusts.";
     }
 
+    function weatherBasis(report) {
+      const local = report.airport && report.airport !== report.station ? " Verify conditions at " + report.airport + "." : "";
+      return "Based on " + report.station + " weather." + local;
+    }
+
+    function showAssessment(statusEl, report, text) {
+      statusEl.innerHTML = `<span class="weather-basis">${escHtml(weatherBasis(report))}</span> ${escHtml(text)}`;
+    }
+
     function displayReport(target, product, report, autoFill = false) {
       const { arrival, airport, metar, taf } = weatherControls(target);
       const prefix = report.source + " · " + report.raw;
-      const proxy = airport && report.station !== airport;
-      report.proxy = !!proxy;
+      report.airport = airport;
       if (product === "taf") {
         if (arrival) arrivalTaf = report;
         else departureTaf = report;
-        taf.textContent = prefix + (proxy ? " · Regional proxy" : "") + " · See Weather for minima.";
+        taf.textContent = prefix + " · See Weather for minima.";
       } else {
         if (arrival) arrivalMetar = report;
         else departureMetar = report;
@@ -992,12 +1000,11 @@
         const ageLabel = document.createElement("span");
         ageLabel.textContent = formatMetarAge(getMetarAgeMinutes(report.observedAt));
         metar.append(ageLabel);
-        if (proxy) metar.append(" · Regional proxy for " + airport + ". Local minima unassessed.");
         if (!report.qnh || report.oat === null || !report.windDir || report.windSpeed === null) {
           metar.append(" · Incomplete METAR. Inputs unchanged.");
         } else if (autoFill) {
           metar.append(applyMetar(arrival, report));
-        } else if (!proxy) {
+        } else {
           const apply = document.createElement("button");
           apply.textContent = "Use METAR conditions";
           apply.onclick = () => {
@@ -1197,8 +1204,8 @@
       const phaseLabel = isArrivalPhase ? "arrival" : "departure";
 
       if (!statusEl || !detailEl) return { ok: true, text: "OM-C weather minima not displayed." };
-      if (!metar || metar.proxy || Date.now() - metar.observedAt > METAR_STALE_MINUTES * 60000) {
-        const text = metar?.proxy ? "Regional proxy only. Verify local weather minima." : `OM-C weather minima not assessed - fetch a ${phaseLabel} METAR first.`;
+      if (!metar || Date.now() - metar.observedAt > METAR_STALE_MINUTES * 60000) {
+        const text = `OM-C weather minima not assessed - fetch a ${phaseLabel} METAR first.`;
         statusEl.textContent = text;
         statusEl.className = "res-main summary-line-warn";
         detailEl.textContent = `Visibility/cloud ceiling are parsed from the fetched METAR; wind checks use the editable wind fields. Limits: ${selectedOmCWeatherLimitsText()}.`;
@@ -1207,7 +1214,7 @@
 
       const windPanel = isArrivalPhase && !arrivalUsesDepartureRunway ? "#tab-landing" : "#tab-takeoff";
       if (document.querySelector(windPanel + " .weather-fields :invalid")) {
-        statusEl.textContent = "Weather not assessed. Complete local conditions first.";
+        statusEl.textContent = weatherBasis(metar) + " Complete local conditions to assess minima.";
         statusEl.className = "res-main summary-line-warn";
         detailEl.textContent = "Check wind, temperature and QNH.";
         return { ok: false, assessed: false, text: statusEl.textContent };
@@ -1283,6 +1290,7 @@
         statusEl.textContent = `${ok ? "OK" : "CHECK"} - ${phaseLabel} IFR ${isArrivalPhase ? "OM-C weather minima where assessable from METAR" : "OM-C take-off minima where assessable from METAR"}.`;
       }
 
+      showAssessment(statusEl, metar, statusEl.textContent);
       statusEl.className = ok ? "res-main summary-line-ok" : "res-main summary-line-warn";
       detailEl.innerHTML = renderWeatherDetail(factors, selectedOmCWeatherLimitsText());
       return { ok, assessed: true, text: `${statusEl.textContent} ${detailEl.textContent}` };
@@ -1305,8 +1313,8 @@
       const statusEl = document.getElementById(isArrival ? "arrTafMinimaStatus" : "depTafMinimaStatus");
       const detailEl = document.getElementById(isArrival ? "arrTafMinimaDetail" : "depTafMinimaDetail");
       if (!statusEl || !detailEl) return { ok: true, assessed: false, text: "" };
-      if (!taf || taf.proxy || taf.validTo <= new Date()) {
-        const text = taf?.proxy ? "Regional proxy only. Verify local forecast." : "TAF not assessed.";
+      if (!taf || taf.validTo <= new Date()) {
+        const text = "TAF not assessed.";
         statusEl.textContent = text;
         statusEl.className = "res-main summary-line-warn";
         detailEl.textContent = `Fetch a ${phase} TAF to review forecast OM-C minima concerns over the next ${TAF_ADVISORY_HOURS} hours. Limits: ${selectedOmCWeatherLimitsText()}.`;
@@ -1380,23 +1388,23 @@
         const text = relevantGroups.length > 0
           ? `CHECK - ${phase} TAF indicates possible OM-C minima concern within ${TAF_ADVISORY_HOURS} hours.`
           : `CHECK - ${phase} TAF has parsed OM-C minima concerns outside the next ${TAF_ADVISORY_HOURS} hours.`;
-        statusEl.textContent = text;
+        showAssessment(statusEl, taf, text);
         statusEl.className = "res-main summary-line-warn";
         detailEl.innerHTML = tafGroups.length > 0
           ? renderTafGroups(tafGroups, selectedOmCWeatherLimitsText())
           : `${escHtml(concerns.join(" | "))} <span class="weather-limits">Limits: ${escHtml(selectedOmCWeatherLimitsText())}.</span>`;
-        return { ok: false, assessed: true, text: `${text} ${detailEl.textContent}` };
+        return { ok: false, assessed: true, text: `${statusEl.textContent} ${detailEl.textContent}` };
       }
 
       const text = relevantGroups.length > 0
         ? `OK - ${phase} TAF has no parsed OM-C minima concern within ${TAF_ADVISORY_HOURS} hours.`
         : `INFO - ${phase} TAF validity does not overlap the next ${TAF_ADVISORY_HOURS} hours.`;
-      statusEl.textContent = text;
+      showAssessment(statusEl, taf, text);
       statusEl.className = relevantGroups.length > 0 ? "res-main summary-line-ok" : "res-main summary-line-warn";
       detailEl.innerHTML = tafGroups.length > 0
         ? `${renderTafGroups(tafGroups, selectedOmCWeatherLimitsText())} <span class="weather-note">${relevantGroups.length > 0 ? "TEMPO/PROB groups remain advisory." : `TAF validity does not overlap the next ${TAF_ADVISORY_HOURS} hours; showing parsed TAF groups for context.`}</span>`
         : `${groupsForReview.length > 0 ? `${groupsForReview.length} TAF group(s) reviewed; no parsed minima factors found.` : "TAF contains no parseable forecast groups."} <span class="weather-limits">Limits: ${escHtml(selectedOmCWeatherLimitsText())}.</span>`;
-      return { ok: true, assessed: true, text: `${text} ${detailEl.textContent}` };
+      return { ok: true, assessed: true, text: `${statusEl.textContent} ${detailEl.textContent}` };
     }
 
     function round(x, decimals = 0) {
@@ -1988,7 +1996,6 @@
       const declaredStopwayOrClearway = runwayToda > runwayTora || runwayAsda > runwayTora;
       const stopwayOk = toraRunOk && toda115Ok && asda130Ok;
       const activeTakeoffOk = declaredStopwayOrClearway ? stopwayOk : tora125Ok;
-      const activeReqToraVal = declaredStopwayOrClearway ? reqToraRun : reqTora125;
 
       const noStopwayBlock = document.getElementById("takeoffNoStopwayBlock");
       const stopwayBlock = document.getElementById("takeoffStopwayBlock");
@@ -2004,145 +2011,6 @@
       statusSpan("reqStopwayStatus", stopwayOk);
       statusSpan("reqLdaDryStatus", ldaDryOk);
       statusSpan("reqLdaWetStatus", ldaWetOk);
-
-      function setMarker(id, dist, limitLength, scaleLength, barWidth, startDist = 0) {
-        const el = document.getElementById(id);
-        const ratio = dist / scaleLength;
-        const startRatio = startDist / scaleLength;
-        const widthPx = Math.min(barWidth, Math.max(0, ratio * barWidth));
-        const leftPx = Math.min(barWidth, Math.max(0, startRatio * barWidth));
-        el.style.left = leftPx + "px";
-        el.style.width = widthPx + "px";
-
-        if (startDist + dist > limitLength) el.classList.add("overrun");
-        else el.classList.remove("overrun");
-      }
-
-      function setTick(id, dist, scaleLength, barWidth) {
-        const el = document.getElementById(id);
-        if (!el) return;
-        const ratio = dist / scaleLength;
-        const xPx = Math.min(barWidth - 2, Math.max(2, clamp(ratio, 0, 1) * barWidth));
-        el.style.left = xPx + "px";
-      }
-
-      function setVisible(id, visible, display = "block") {
-        const el = document.getElementById(id);
-        if (el) el.style.display = visible ? display : "none";
-      }
-
-      function setDisplacedThreshold(id, legendId, offset, scaleLength, barWidth) {
-        const el = document.getElementById(id);
-        const show = offset > 0.5 && scaleLength > 0;
-        setVisible(id, show, "flex");
-        setVisible(legendId, show, "inline-flex");
-        if (!el || !show) return;
-        const widthPx = Math.min(barWidth, Math.max(0, (offset / scaleLength) * barWidth));
-        el.style.left = "0px";
-        el.style.width = widthPx + "px";
-        el.title = `Displaced landing threshold: ${round(offset, 0)} m`;
-      }
-
-      function setLegendText(el, text) {
-        if (el?.lastChild) el.lastChild.textContent = text;
-      }
-
-      function setTickLabel(id, text) {
-        const label = document.querySelector(`#${id} .tick-label`);
-        if (label) label.textContent = text;
-      }
-
-      const takeoffBar = document.getElementById("takeoffRunwayBar");
-      const landingBar = document.getElementById("landingRunwayBar");
-      const takeoffBarWidth = takeoffBar?.clientWidth || 1;
-      const landingBarWidth = landingBar?.clientWidth || 1;
-      const todrBarVal = declaredStopwayOrClearway ? reqToda115 : toDist;
-      const asdrBarVal = declaredStopwayOrClearway ? reqAsda130 : 0;
-      const depIntersectionLabel = depIntersection?.label || depIntersection?.id || "Intersection";
-      const depIntersectionStart = Math.max(0, fullTora - runwayTora);
-      const depVisualToraEnd = depIntersectionStart + runwayTora;
-      const depVisualTodaEnd = depIntersectionStart + runwayToda;
-      const depVisualAsdaEnd = depIntersectionStart + runwayAsda;
-      const arrivalRunwayPreset = getSelectedRunway("arrivalRunwaySelect");
-      const arrivalReferenceLength = arrivalUsesDepartureRunway
-        ? Math.max(fullTora, depRunwayLda, runwayLda)
-        : runwayReferenceLength(arrivalRunwayPreset, runwayLda);
-      const depThresholdOffset = Math.max(0, fullTora - depRunwayLda);
-      const arrThresholdOffset = Math.max(0, arrivalReferenceLength - runwayLda);
-      const vacateIntersection = getSelectedArrivalVacate();
-      const vacateDistance = vacateIntersection ? arrThresholdOffset + vacateIntersection.distanceFromThreshold : 0;
-      const takeoffScaleLength = Math.max(runwayTora, runwayToda, runwayAsda, depVisualToraEnd, depVisualTodaEnd, depVisualAsdaEnd, depIntersectionStart + toRun, depIntersectionStart + todrBarVal, depIntersectionStart + asdrBarVal, depIntersectionStart + activeReqToraVal, 1);
-      const landingScaleLength = Math.max(arrivalReferenceLength, vacateDistance, arrThresholdOffset + ldgDistDry, arrThresholdOffset + ldgDistWet, arrThresholdOffset + reqLdaDry, arrThresholdOffset + reqLdaWet, 1);
-
-      setMarker("barToRun", toRun, depVisualToraEnd, takeoffScaleLength, takeoffBarWidth, depIntersectionStart);
-      setMarker("barToDist", todrBarVal, declaredStopwayOrClearway ? depVisualTodaEnd : depVisualToraEnd, takeoffScaleLength, takeoffBarWidth, depIntersectionStart);
-      setMarker("barAsdr", asdrBarVal, depVisualAsdaEnd, takeoffScaleLength, takeoffBarWidth, depIntersectionStart);
-      setDisplacedThreshold("depDisplacedThreshold", "legendDepDisplacedThreshold", depThresholdOffset, takeoffScaleLength, takeoffBarWidth);
-      setTick("tickDepIntersection", depIntersectionStart, takeoffScaleLength, takeoffBarWidth);
-      setVisible("tickDepIntersection", !!depIntersection);
-      setVisible("legendDepIntersection", !!depIntersection, "inline-flex");
-      setTickLabel("tickDepIntersection", depIntersectionLabel);
-      setTick("tickTakeoffEnd", depVisualToraEnd, takeoffScaleLength, takeoffBarWidth);
-      setTick("tickTodaEnd", depVisualTodaEnd, takeoffScaleLength, takeoffBarWidth);
-      setTick("tickAsdaEnd", depVisualAsdaEnd, takeoffScaleLength, takeoffBarWidth);
-      setTick("tickReqTora125", depIntersectionStart + activeReqToraVal, takeoffScaleLength, takeoffBarWidth);
-
-      const todaDiffersFromTora = Math.abs(runwayToda - runwayTora) > 0.5;
-      const asdaDiffersFromTora = Math.abs(runwayAsda - runwayTora) > 0.5;
-      const asdaDiffersFromToda = Math.abs(runwayAsda - runwayToda) > 0.5;
-      const showTodaTick = todaDiffersFromTora;
-      const showAsdaTick = asdaDiffersFromTora && asdaDiffersFromToda;
-      const todaTick = document.getElementById("tickTodaEnd");
-      const asdaTick = document.getElementById("tickAsdaEnd");
-      const legendTora = document.getElementById("legendTora");
-      const legendToda = document.getElementById("legendToda");
-      const legendAsda = document.getElementById("legendAsda");
-      const legendAsdr = document.getElementById("legendAsdr");
-      const legendToraReq = document.getElementById("legendToraReq");
-      const toraTickLabel = !todaDiffersFromTora && !asdaDiffersFromTora
-        ? "TORA/TODA/ASDA"
-        : (!asdaDiffersFromTora ? "TORA/ASDA" : "TORA");
-      const todaTickLabel = !asdaDiffersFromToda ? "TODA/ASDA" : "TODA";
-      const toraLegendLabel = toraTickLabel;
-
-      setTickLabel("tickTakeoffEnd", toraTickLabel);
-      setTickLabel("tickTodaEnd", todaTickLabel);
-      setTickLabel("tickReqTora125", "TORR (OM-C)");
-      if (todaTick) todaTick.style.display = showTodaTick ? "block" : "none";
-      if (asdaTick) asdaTick.style.display = showAsdaTick ? "block" : "none";
-      if (legendTora) legendTora.title = "TORA - take-off run available";
-      setLegendText(legendTora, toraLegendLabel);
-      setLegendText(legendToda, todaTickLabel);
-      if (legendToda) legendToda.style.display = showTodaTick ? "inline-flex" : "none";
-      if (legendAsda) legendAsda.style.display = showAsdaTick ? "inline-flex" : "none";
-      setVisible("barAsdr", declaredStopwayOrClearway);
-      setVisible("tickReqTora125", !declaredStopwayOrClearway);
-      if (legendAsdr) legendAsdr.style.display = declaredStopwayOrClearway ? "inline-flex" : "none";
-      if (legendToraReq) legendToraReq.style.display = declaredStopwayOrClearway ? "none" : "inline-flex";
-
-      setDisplacedThreshold("arrDisplacedThreshold", "legendArrDisplacedThreshold", arrThresholdOffset, landingScaleLength, landingBarWidth);
-      setMarker("barLdrAfm", activeLdgDist, arrThresholdOffset + runwayLda, landingScaleLength, landingBarWidth, arrThresholdOffset);
-      const barLdrAfm = document.getElementById("barLdrAfm");
-      const legendLdrAfm = document.getElementById("legendLdrAfm");
-      const activeLdrColor = usingWet ? "#38bdf8" : "#22c55e";
-      const activeLdrLabel = usingWet ? "LDR WET (AFM)" : "LDR DRY (AFM)";
-      if (barLdrAfm) {
-        barLdrAfm.style.background = activeLdrColor;
-        barLdrAfm.title = `${activeLdrLabel} - landing distance required by AFM`;
-      }
-      if (legendLdrAfm) {
-        const swatch = legendLdrAfm.querySelector(".leg-swatch");
-        if (swatch) swatch.style.background = activeLdrColor;
-        legendLdrAfm.title = `${activeLdrLabel} - landing distance required by AFM`;
-        setLegendText(legendLdrAfm, activeLdrLabel);
-      }
-      setTick("tickLandingEnd", arrThresholdOffset + runwayLda, landingScaleLength, landingBarWidth);
-      setTick("tickLdrDryOmc", arrThresholdOffset + reqLdaDry, landingScaleLength, landingBarWidth);
-      setTick("tickLdrWetOmc", arrThresholdOffset + reqLdaWet, landingScaleLength, landingBarWidth);
-      setTick("tickVacateIntersection", vacateDistance, landingScaleLength, landingBarWidth);
-      setVisible("tickVacateIntersection", !!vacateIntersection);
-      setVisible("legendVacateIntersection", !!vacateIntersection, "inline-flex");
-      setTickLabel("tickVacateIntersection", vacateIntersection?.label || "VACATE");
 
       document.getElementById("declRwy").textContent = formatRunwayLabel();
       document.getElementById("declArrRwy").textContent = formatArrivalRunwayLabel();
@@ -2197,6 +2065,18 @@
 
       const takeoffReady = renderPhase("tab-takeoff", {
         component: headwind, base: baseTO,
+        diagram: {
+          length: fullTora, threshold: Math.max(0, fullTora - depRunwayLda),
+          start: fullTora - runwayTora, selected: depIntersection,
+          rows: declaredStopwayOrClearway ? [
+            ["TORR", toRun, reqToraRun, "TORA", runwayTora],
+            ["TODR", toDist, reqToda115, "TODA", runwayToda],
+            ["ASDR", null, reqAsda130, "ASDA", runwayAsda],
+          ] : [
+            ["TORR", toRun, null],
+            ["TODR", toDist, reqTora125],
+          ],
+        },
         runway: getSelectedRunway("savedRunwaySelect"),
         checks: declaredStopwayOrClearway
           ? [["TORA", runwayTora, reqToraRun], ["TODA", runwayToda, reqToda115], ["ASDA", runwayAsda, reqAsda130]]
@@ -2204,9 +2084,18 @@
         figures: [["TORR · AFM", Math.ceil(toRun)], ["TODR · AFM", Math.ceil(toDist)], ["Climb · 76 kt", Math.round(roc), "ft/min"]],
         direction: windDirRaw, heading: rwHeading, speed: windSpd, warnings: depWindWarnings, pa, isaDev,
       });
+      const arrivalRunway = getArrivalRunwayForVisuals();
+      const length = Math.max(runwayLda, arrivalUsesDepartureRunway ? fullTora : Number(arrivalRunway?.tora) || 0);
       const landingReady = renderPhase("tab-landing", {
         component: arrHeadwind, base: baseLDG,
-        runway: getArrivalRunwayForVisuals(),
+        runway: arrivalRunway,
+        diagram: {
+          arrival: true, wet: usingWet, length, threshold: length - runwayLda, start: length - runwayLda,
+          rows: [
+            ["Dry LD", ldgDistDry, reqLdaDry],
+            ["Wet LD", ldgDistWet, reqLdaWet],
+          ],
+        },
         checks: [["LDA", runwayLda, activeReqLdaVal]],
         figures: [["Run · AFM", Math.ceil(usingWet ? ldgRunWet : ldgRunDry)], ["LDR · AFM", Math.ceil(activeLdgDist)], [usingWet ? "Dry · OM-C" : "Wet · OM-C", Math.ceil(usingWet ? reqLdaDry : reqLdaWet)]],
         direction: arrWindDirRaw, heading: arrHeading, speed: arrWindSpd, warnings: arrWindWarnings, pa: arrPa, isaDev: arrIsaDev,
@@ -2449,14 +2338,15 @@
       function rawWeatherText(item) {
         if (!item) return "Not fetched.";
         const stale = item.validTo ? item.validTo <= new Date() : Date.now() - item.observedAt > METAR_STALE_MINUTES * 60000;
-        return (stale ? "Expired · " : "") + (item.proxy ? "Regional proxy · " : "") + item.raw;
+        return (stale ? "Expired · " : "") + item.raw;
       }
       const effectiveArrivalMetarReport = arrivalUsesDepartureRunway ? departureMetar : arrivalMetar;
       const effectiveArrivalTafReport = arrivalUsesDepartureRunway ? departureTaf : arrivalTaf;
-      const renderWeatherCell = (label, statusId, detailId) => {
+      const renderWeatherCell = (label, statusId, detailId, report) => {
         const status = getText(statusId);
         const token = statusToken(status);
-        return `<div class="wx-cell"><div class="wx-label">${escHtml(label)}</div><div><span class="${statusClass(token)}">${escHtml(token || "INFO")}</span></div><div>${weatherDetailHtmlForExport(detailId)}</div></div>`;
+        const station = report?.station;
+        return `<div class="wx-cell"><div class="wx-label">${escHtml(label)}${station ? " · " + escHtml(station) : ""}</div><div><span class="${statusClass(token)}">${escHtml(token || "INFO")}</span></div><div>${weatherDetailHtmlForExport(detailId)}</div></div>`;
       };
       const startsNotOk = (id) => /^NOT OK/i.test(getText(id));
       const hasLimitWarning = (id) => /exceeds|not permitted|capped/i.test(getText(id));
@@ -2501,7 +2391,7 @@
         const condition = panel.querySelector(".source").textContent;
         const runway = panel.querySelector(".runway-name").textContent;
         const check = panel.querySelector(".checkline").textContent;
-        const ratio = panel.querySelector(".strip").style.getPropertyValue("--used");
+        const ratio = panel.querySelector(".diagram .runway-track").dataset.ratio;
         return `<h2>${name} · ${escHtml(runway)}</h2>
           <div class="box ${results.classList.contains("limited") ? "bad" : ""}">
             <div class="distance">${metrics}</div>
@@ -2703,10 +2593,10 @@
         ${renderCompactStatusLine("Wind", getText("sumWind"), 115)}
         <p><strong>OM-C weather minima:</strong> <span class="wx-limits">${escHtml(selectedOmCWeatherLimitsText())}</span></p>
         <div class="wx-grid">
-          ${renderWeatherCell("Dep actual", "depWeatherMinimaStatus", "depWeatherMinimaDetail")}
-          ${renderWeatherCell("Dep forecast", "depTafMinimaStatus", "depTafMinimaDetail", true)}
-          ${renderWeatherCell("Arr actual", "arrWeatherMinimaStatus", "arrWeatherMinimaDetail")}
-          ${renderWeatherCell("Arr forecast", "arrTafMinimaStatus", "arrTafMinimaDetail", true)}
+          ${renderWeatherCell("Dep METAR", "depWeatherMinimaStatus", "depWeatherMinimaDetail", departureMetar)}
+          ${renderWeatherCell("Dep forecast", "depTafMinimaStatus", "depTafMinimaDetail", departureTaf)}
+          ${renderWeatherCell("Arr METAR", "arrWeatherMinimaStatus", "arrWeatherMinimaDetail", effectiveArrivalMetarReport)}
+          ${renderWeatherCell("Arr forecast", "arrTafMinimaStatus", "arrTafMinimaDetail", effectiveArrivalTafReport)}
         </div>
       </div>
 
@@ -2799,7 +2689,6 @@
 
       savedRunwaySelect.addEventListener("change", () => {
         document.getElementById("depIntersectionSelect").value = "full";
-        if (arrivalUsesDepartureRunway) document.getElementById("arrVacateSelect").value = "none";
         resetWeather("departure");
         const selectedId = savedRunwaySelect.value;
         if (selectedId === "none") {
@@ -2827,7 +2716,6 @@
       const arrivalRunwaySelect = document.getElementById("arrivalRunwaySelect");
 
       arrivalRunwaySelect.addEventListener("change", () => {
-        document.getElementById("arrVacateSelect").value = "none";
         resetWeather("arrival");
         const selectedId = arrivalRunwaySelect.value;
         if (selectedId === "none") {
@@ -2863,9 +2751,7 @@
         }
       });
 
-      ["depIntersectionSelect", "arrVacateSelect"].forEach(id => {
-        document.getElementById(id)?.addEventListener("change", calculateAll);
-      });
+      document.getElementById("depIntersectionSelect").addEventListener("change", calculateAll);
 
       ["qnh", "oat", "windDir", "windSpd"].forEach(id => {
         document.getElementById(id).addEventListener("input", () => {

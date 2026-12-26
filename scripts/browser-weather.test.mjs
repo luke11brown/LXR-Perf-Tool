@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
+import { stationIdsFromRunways } from "./update-weather.mjs";
 
 const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
 const now = "2026-07-01T00:15:00Z";
@@ -55,7 +56,7 @@ test("stale snapshot falls through to the newest valid direct response", async (
   assert.equal(report.source, "AviationWeather");
 });
 
-test("one METAR fetch fills the selected phase and identifies regional proxies", async () => {
+test("one METAR fetch fills the selected phase for both local and shared stations", async () => {
   for (const arrival of [false, true]) {
     const wx = client();
     const fields = {};
@@ -83,7 +84,7 @@ test("one METAR fetch fills the selected phase and identifies regional proxies",
     const expected = arrival ? { arrQnh: 1018, arrOat: 8, arrWindDir: "070", arrWindSpd: 3 }
       : { qnh: 1018, oat: 8, windDir: "070", windSpd: 3 };
     assert.deepEqual(values(), expected);
-    assert.equal(status.textContent.includes("Regional proxy"), !arrival);
+    assert.match(status.textContent, /METAR LGKV/);
     assert.match(status.textContent, /Filled/);
     raw = "LGKV 302350Z 9999 M01/M08 Q1020 TEMPO 15012KT";
     await button.onclick();
@@ -96,4 +97,40 @@ test("one METAR fetch fills the selected phase and identifies regional proxies",
       ? { arrQnh: 1013, arrOat: 0, arrWindDir: "000", arrWindSpd: 0 }
       : { qnh: 1013, oat: 0, windDir: "000", windSpd: 0 });
   }
+});
+
+test("browser station selection matches the weather updater for each JSON runway", () => {
+  const wx = client();
+  const runways = JSON.parse(readFileSync(new URL("../data/runways.json", import.meta.url)));
+  for (const runway of [...runways, { id: "TEST_06", metarStation: " abcd " }]) {
+    assert.equal(wx.getMetarStationFromRunway(runway), stationIdsFromRunways([runway])[0], runway.id);
+  }
+});
+
+test("a shared weather station still runs METAR and TAF minima checks, with attribution", () => {
+  const wx = client();
+  const elements = {};
+  wx.document = {
+    querySelector: () => null,
+    getElementById: id => elements[id] ??= {
+      textContent: "",
+      set innerHTML(html) { this.textContent = html.replace(/<[^>]*>/g, ""); },
+    },
+  };
+  wx.minima = JSON.parse(readFileSync(new URL("../data/weather-minima.json", import.meta.url)));
+  vm.runInContext("WEATHER_MINIMA = minima", wx);
+  const observation = { ...wx.readReport("metar", "LGKV", metar), airport: "LGKM" };
+  const forecast = { ...wx.readReport("taf", "LGKV", "TAF LGKV 302300Z 0100/0124 07003KT 9999 FEW020 TEMPO 0102/0105 2000 BKN005"), airport: "LGKM" };
+  for (const phase of ["departure", "arrival"]) {
+    const check = wx.assessWeatherMinima({ phase, metar: observation, windSpd: 3, crosswind: 2 });
+    assert.ok(check.assessed && check.ok);
+    assert.match(check.text, /Based on LGKV weather\. Verify conditions at LGKM\./);
+    assert.match(check.text, /XWC/);
+    const taf = wx.assessTafAdvisory({ phase, taf: forecast, runwayHeading: 137 });
+    assert.ok(taf.assessed && !taf.ok);
+    assert.match(taf.text, /Based on LGKV weather.*CHECK/);
+    assert.match(taf.text, /TEMPO/);
+  }
+  const stale = { ...observation, observedAt: new Date(0) };
+  assert.equal(wx.assessWeatherMinima({ phase: "departure", metar: stale }).assessed, false);
 });

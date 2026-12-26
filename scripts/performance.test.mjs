@@ -91,3 +91,32 @@ test("no trace outside the available PA, temperature, wind or distance axes", ()
     assert.equal(trace.result, undefined);
   }
 });
+
+test("taxiway positions reflect both runway directions and the landing threshold", async () => {
+  const runways = JSON.parse(read("../data/runways.json"));
+  app.fetch = async () => ({ ok: true, json: async () => runways });
+  await app.loadRunwayPresets();
+  const points = (id, offset = 0) => {
+    const runway = runways.find(item => item.id === id);
+    return Array.from(app.runwayTaxiways(runway, runway.tora, offset, true), p => [p.name, p.distance]);
+  };
+  assert.deepEqual(points("LGKM_13"), [["C", 430], ["B", 845]]);
+  assert.deepEqual(points("LGKM_31"), [["B", 485], ["C", 900]]);
+  assert.deepEqual(points("LGTS_16"), [["A2", 445], ["A5", 1738]]);
+  assert.deepEqual(points("LGTS_34"), [["A5", 686], ["A2", 1979]]);
+  assert.deepEqual(points("LGKM_13", 500), [["B", 345]]);
+  assert.deepEqual(points("LGKV_05"), []);
+});
+
+test("the graphic keeps the full runway and shows a wet shortfall independently", () => {
+  const diagram = app.runwayDiagram(null, {
+    arrival: true, length: 850, start: 0, threshold: 0,
+    rows: [["Dry LD", 560, 800], ["Wet LD", 560, 920]],
+  }, 800, 850);
+  assert.match(diagram, /850 m/);
+  assert.match(diagram, /Dry LD/);
+  assert.match(diagram, /Wet LD/);
+  assert.match(diagram, /920 m<\/b> ×/);
+  assert.equal(diagram.match(/class="pin /g).length, 2);
+  assert.equal(diagram.match(/class="pin primary"/g).length, 1);
+});

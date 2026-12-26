@@ -12,7 +12,7 @@
   <script async src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
-  <link rel="stylesheet" href="./css/main.css?v=4" />
+  <link rel="stylesheet" href="./css/main.css?v=5" />
 </head>
 
 <body>
@@ -153,10 +153,7 @@
           <div class="results" hidden>
             <div class="result-head"><h3>Takeoff results</h3><span class="runway-name"></span></div>
             <div class="metrics" aria-live="polite"></div>
-            <div class="diagram" aria-hidden="true">
-              <div class="strip"><i></i><b></b><span></span><em></em></div>
-              <div class="scale"></div>
-            </div>
+            <div class="diagram"></div>
             <div class="checkline"></div>
             <div class="figures"></div>
             <div class="isa-note" hidden></div>
@@ -186,43 +183,6 @@
 
               <div class="limiter-strip" id="takeoffLimiterStrip">
                 <strong>Departure TORR/TODR/ASDR vs TORA/TODA/ASDA:</strong> <span id="takeoffLimiterText">Awaiting calculation</span>
-              </div>
-
-              <div class="runway-wrapper">
-                <div class="runway-bar" id="takeoffRunwayBar">
-                  <div class="runway-displaced-threshold" id="depDisplacedThreshold" title="Displaced landing threshold">
-                    <span>DISPL THR</span>
-                  </div>
-                  <div class="runway-marker" id="barToRun" style="background:#38bdf8;" title="TORR - take-off run required"></div>
-                  <div class="runway-marker" id="barToDist" style="background:#a855f7;" title="TODR - take-off distance required"></div>
-                  <div class="runway-marker" id="barAsdr" style="background:#f97316;" title="ASDR - accelerate-stop distance required"></div>
-                  <div class="runway-tick tick-intersection" id="tickDepIntersection" title="Selected departure start">
-                    <span class="tick-label" title="Selected departure start">START</span>
-                  </div>
-                  <div class="runway-tick tick-declared" id="tickTakeoffEnd" title="TORA - take-off run available">
-                    <span class="tick-label" title="TORA - take-off run available">TORA</span>
-                  </div>
-                  <div class="runway-tick tick-toda" id="tickTodaEnd" title="Declared TODA end">
-                    <span class="tick-label" title="TODA - take-off distance available">TODA</span>
-                  </div>
-                  <div class="runway-tick tick-asda" id="tickAsdaEnd" title="ASDA - accelerate-stop distance available">
-                    <span class="tick-label" title="ASDA - accelerate-stop distance available">ASDA</span>
-                  </div>
-                  <div class="runway-tick tick-tora" id="tickReqTora125" title="Required take-off runway check">
-                    <span class="tick-label" title="Required take-off runway check">TORR (OM-C)</span>
-                  </div>
-                </div>
-                <div class="runway-legend">
-                  <abbr title="TORR - take-off run required by AFM"><span class="leg-swatch sw-to-run"></span>TORR (AFM)</abbr>
-                  <abbr title="TODR - take-off distance required by AFM"><span class="leg-swatch sw-to-dist"></span>TODR (AFM)</abbr>
-                  <abbr id="legendAsdr" title="ASDR - accelerate-stop distance required" style="display:none;"><span class="leg-swatch sw-asdr"></span>ASDR</abbr>
-                  <abbr id="legendTora" title="TORA - take-off run available"><span class="leg-swatch leg-line leg-declared"></span>TORA</abbr>
-                  <abbr id="legendToda" title="TODA - take-off distance available" style="display:none;"><span class="leg-swatch leg-line leg-toda"></span>TODA</abbr>
-                  <abbr id="legendAsda" title="ASDA - accelerate-stop distance available" style="display:none;"><span class="leg-swatch leg-line leg-asda"></span>ASDA</abbr>
-                  <abbr id="legendToraReq" title="Balanced field: take-off run required by OM-C"><span class="leg-swatch leg-line leg-required"></span>TORR (OM-C)</abbr>
-                  <abbr id="legendDepDisplacedThreshold" title="Displaced landing threshold" style="display:none;"><span class="leg-swatch leg-displaced"></span>DISPL THR</abbr>
-                  <abbr id="legendDepIntersection" title="Selected departure start" style="display:none;"><span class="leg-swatch leg-line leg-intersection"></span>START</abbr>
-                </div>
               </div>
 
               <div class="res-card phase-result">
@@ -294,16 +254,6 @@
                   <option value="dry">Dry</option>
                   <option value="wet">Wet</option>
                 </select>
-              </div>
-              <div class="runway-graphic-controls" id="arrVacateControl">
-                <div class="field">
-
-                  <label for="arrVacateSelect">Vacate (detail)</label>
-
-                  <select id="arrVacateSelect">
-                    <option value="none" selected>None</option>
-                  </select>
-                </div>
               </div>
             </div>
 
@@ -378,10 +328,7 @@
           <div class="results" hidden>
             <div class="result-head"><h3>Landing results</h3><span class="runway-name"></span></div>
             <div class="metrics" aria-live="polite"></div>
-            <div class="diagram" aria-hidden="true">
-              <div class="strip"><i></i><b></b><span></span><em></em></div>
-              <div class="scale"></div>
-            </div>
+            <div class="diagram"></div>
             <div class="checkline"></div>
             <div class="figures"></div>
             <div class="isa-note" hidden></div>
@@ -409,35 +356,6 @@
 
               <div class="limiter-strip" id="landingLimiterStrip">
                 <strong>Arrival:</strong> <span id="landingLimiterText">Awaiting calculation</span>
-              </div>
-
-              <div class="runway-wrapper">
-                <div class="runway-bar" id="landingRunwayBar">
-                  <div class="runway-displaced-threshold" id="arrDisplacedThreshold" title="Displaced landing threshold">
-                    <span>DISPL THR</span>
-                  </div>
-                  <div class="runway-marker" id="barLdrAfm" style="background:#22c55e;" title="LDR - landing distance required by AFM"></div>
-                  <div class="runway-tick tick-declared" id="tickLandingEnd" title="LDA - landing distance available">
-                    <span class="tick-label" title="LDA - landing distance available">LDA</span>
-                  </div>
-                  <div class="runway-tick tick-ldr-dry-omc" id="tickLdrDryOmc" title="LDR dry required by OM-C">
-                    <span class="tick-label" title="LDR dry required by OM-C">LDR DRY (OM-C)</span>
-                  </div>
-                  <div class="runway-tick tick-ldr-wet-omc" id="tickLdrWetOmc" title="LDR wet required by OM-C">
-                    <span class="tick-label" title="LDR wet required by OM-C">LDR WET (OM-C)</span>
-                  </div>
-                  <div class="runway-tick tick-vacate" id="tickVacateIntersection" title="Selected vacate intersection">
-                    <span class="tick-label" title="Selected vacate intersection">VACATE</span>
-                  </div>
-                </div>
-                <div class="runway-legend">
-                  <abbr id="legendLdrAfm" title="LDR - landing distance required by AFM"><span class="leg-swatch sw-ldr-afm"></span>LDR (AFM)</abbr>
-                  <abbr title="LDR dry required by OM-C"><span class="leg-swatch leg-line leg-ldr-dry-omc"></span>LDR DRY (OM-C)</abbr>
-                  <abbr title="LDR wet required by OM-C"><span class="leg-swatch leg-line leg-ldr-wet-omc"></span>LDR WET (OM-C)</abbr>
-                  <abbr title="LDA - landing distance available"><span class="leg-swatch leg-line leg-declared"></span>LDA</abbr>
-                  <abbr id="legendArrDisplacedThreshold" title="Displaced landing threshold" style="display:none;"><span class="leg-swatch leg-displaced"></span>DISPL THR</abbr>
-                  <abbr id="legendVacateIntersection" title="Selected vacate intersection" style="display:none;"><span class="leg-swatch leg-line leg-vacate"></span>VACATE</abbr>
-                </div>
               </div>
 
               <div class="res-card phase-result">
@@ -510,28 +428,28 @@
           </div>
           <div class="grid" style="margin-top:0.75rem">
             <div class="res-card phase-result">
-              <div class="res-title">Departure actual OM-C weather</div>
+              <div class="res-title">Departure METAR · OM-C checks</div>
               <div class="res-main" id="depWeatherMinimaStatus">Awaiting departure METAR.</div>
               <div class="res-sub" id="depWeatherMinimaDetail">
                 VFR minima are checked against parsed METAR visibility, cloud ceiling, wind and XWC. IFR take-off minima are checked where possible.
               </div>
             </div>
             <div class="res-card phase-result">
-              <div class="res-title">Departure forecast OM-C weather</div>
+              <div class="res-title">Departure TAF · OM-C checks</div>
               <div class="res-main" id="depTafMinimaStatus">TAF not assessed.</div>
               <div class="res-sub" id="depTafMinimaDetail">
                 Departure TAF groups overlapping the next 6 hours are advisory planning context only.
               </div>
             </div>
             <div class="res-card phase-result">
-              <div class="res-title">Arrival actual OM-C weather</div>
+              <div class="res-title">Arrival METAR · OM-C checks</div>
               <div class="res-main" id="arrWeatherMinimaStatus">Awaiting arrival METAR.</div>
               <div class="res-sub" id="arrWeatherMinimaDetail">
                 VFR minima are checked against parsed METAR visibility, cloud ceiling, wind and XWC. IFR approach minima and RVR must be verified against published procedures.
               </div>
             </div>
             <div class="res-card phase-result">
-              <div class="res-title">Arrival forecast OM-C weather</div>
+              <div class="res-title">Arrival TAF · OM-C checks</div>
               <div class="res-main" id="arrTafMinimaStatus">TAF not assessed.</div>
               <div class="res-sub" id="arrTafMinimaDetail">
                 Arrival TAF groups overlapping the next 6 hours are advisory planning context only.
@@ -847,6 +765,6 @@
     <p class="trace-help">Print at 100% on A4. Check the 50 mm line against a ruler. Screen size varies with zoom.</p>
   </dialog>
   <script src="./js/charts.js?v=1" defer></script>
-  <script src="./js/app.js?v=5" defer></script>
+  <script src="./js/app.js?v=6" defer></script>
 </body>
 </html>

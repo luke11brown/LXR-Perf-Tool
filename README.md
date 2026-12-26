@@ -14,8 +14,17 @@ is imported from AviBrief.
 The tablet layout follows the mobile example on page 5 of APFC Section 2.
 The app uses Elixir data and true headings. No Boeing performance data applies.
 The smallest applicable OM-C distance margin is shown. Selecting an intersection
-uses its declared distances for checks, summary and export. The landing vacate
-target is a visual reference only. Required distances round up to whole metres
+uses its declared distances for checks, summary and export. Both numbered
+runways show the taxiways listed in `data/runways.json` for either direction.
+For the selected direction the position is full TORA minus intersection TORA.
+For the reciprocal it is that intersection's TORA. Landing distances start at
+the landing threshold. These positions are visual estimates only. Verify
+usable exits, restrictions and distances against current airport charts.
+
+Solid bars show AFM distances. Dashed segments extend to the OM-C requirement.
+The triangle marks the active check. Landing shows both dry and wet distances.
+Only a departure start with declared distances in the selected direction can
+be selected. Required distances round up to whole metres
 and margins round down. Checks use unrounded values.
 
 This is an unofficial planning helper. It is not an AFM, OM-C, POH, dispatch
@@ -227,8 +236,11 @@ are rejected. **Fetch METAR** fills wind direction, sustained speed, OAT and
 QNH together. Check local conditions and gusts before tapping **Calculate**.
 Incomplete reports and failed requests leave inputs unchanged. Edits made
 while a fetch is in progress take priority. Linked landing fields follow takeoff.
-A regional proxy (e.g. LGKV for LGKM) can fill the fields but cannot establish
-local minima. Pasted on-field reports still offer a separate apply button.
+The browser and weather updater use each preset's `metarStation` from
+`data/runways.json`, defaulting to the runway airport. Weather checks use that
+station's METAR and TAF even when it differs from the runway airport. METAR
+wind checks use the editable fields and selected runway heading. Verify actual
+conditions at the runway independently. Pasted METARs offer a separate apply button.
 Always verify against current approved sources.
 
 ### Reliable free weather scheduling

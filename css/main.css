@@ -545,253 +545,6 @@
       margin-top: 0.3rem;
     }
 
-    .runway-bar {
-      position: relative;
-      height: 50px;
-      border-radius: 8px;
-      background: #070b10;
-      border: 1px solid var(--border);
-      overflow: hidden;
-    }
-
-    .runway-bar::before {
-      content: "";
-      position: absolute;
-      inset: 0;
-      background:
-        linear-gradient(to bottom,
-          transparent 7px,
-          rgba(255, 255, 255, 0.06) 8px,
-          transparent 9px);
-      pointer-events: none;
-      z-index: 0;
-    }
-
-    .runway-marker {
-      position: absolute;
-      left: 0;
-      height: 7px;
-      border-radius: 999px;
-      opacity: 1;
-      z-index: 1;
-    }
-
-    .runway-displaced-threshold {
-      align-items: center;
-      background:
-        repeating-linear-gradient(
-          135deg,
-          rgba(125, 211, 252, 0.24) 0 6px,
-          rgba(125, 211, 252, 0.06) 6px 12px
-        );
-      border-right: 2px solid rgba(125, 211, 252, 0.85);
-      color: rgba(186, 230, 253, 0.95);
-      display: none;
-      font-size: 0.58rem;
-      font-weight: 800;
-      inset-block: 1px;
-      justify-content: center;
-      letter-spacing: 0;
-      overflow: hidden;
-      position: absolute;
-      text-shadow: 0 1px 1px rgba(0, 0, 0, 0.7);
-      white-space: nowrap;
-      z-index: 0;
-    }
-
-    .runway-displaced-threshold span {
-      max-width: 100%;
-      overflow: hidden;
-      padding: 0 3px;
-      text-overflow: clip;
-    }
-
-    .runway-marker::after {
-      content: "";
-      position: absolute;
-      inset: 0;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-    }
-
-    .runway-tick {
-      position: absolute;
-      top: 0;
-      bottom: 0;
-      width: 3px;
-      background: rgba(226, 237, 246, 0.35);
-      transform: translateX(-50%);
-      pointer-events: none;
-      z-index: 4;
-      box-shadow: 0 0 0 1px rgba(7, 11, 16, 0.75);
-    }
-
-    .runway-tick.tick-to {
-      background: rgba(56, 189, 248, 0.55);
-    }
-
-    .runway-tick.tick-ldg {
-      background: rgba(34, 197, 94, 0.55);
-    }
-
-    .runway-tick.tick-declared {
-      background: #ef4444;
-      width: 3px;
-    }
-
-    .runway-tick.tick-toda {
-      background: #fb923c;
-      width: 3px;
-    }
-
-    .runway-tick.tick-asda {
-      background: #f97316;
-      width: 3px;
-    }
-
-    .runway-tick.tick-tora {
-      background: rgba(250, 204, 21, 0.95);
-    }
-
-    .runway-tick.tick-intersection {
-      background: transparent;
-      border-left: 3px dotted rgba(226, 237, 246, 0.95);
-      width: 0;
-    }
-
-    .runway-tick.tick-lda {
-      background: rgba(250, 204, 21, 0.85);
-    }
-
-    .runway-tick.tick-ldr-dry-omc {
-      background: rgba(250, 204, 21, 0.95);
-    }
-
-    .runway-tick.tick-ldr-wet-omc {
-      background: rgba(14, 165, 233, 0.95);
-    }
-
-    .runway-tick.tick-vacate {
-      background: transparent;
-      border-left: 3px dotted rgba(244, 114, 182, 0.95);
-      width: 0;
-    }
-    #barToRun {
-      top: 8px;
-    }
-
-    #barToDist {
-      top: 22px;
-    }
-
-    #barAsdr {
-      top: 36px;
-    }
-
-    #barLdrAfm {
-      top: 15px;
-    }
-
-    .runway-marker.overrun {
-      background: linear-gradient(90deg, #7f1d1d, #b91c1c) !important;
-    }
-
-
-    .runway-legend {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.3rem 0.55rem;
-      font-size: 0.75rem;
-      margin-top: 0.35rem;
-      color: var(--muted);
-    }
-
-    .runway-legend abbr {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.25rem;
-      border-bottom: 1px dotted rgba(159, 176, 195, 0.55);
-      cursor: help;
-      letter-spacing: 0.08em;
-      text-decoration: none;
-      text-transform: uppercase;
-    }
-
-    .leg-swatch {
-      display: inline-block;
-      width: 10px;
-      height: 6px;
-      border-radius: 999px;
-    }
-
-    .leg-line {
-      width: 12px;
-      height: 3px;
-      border-radius: 2px;
-    }
-
-    .leg-declared {
-      background: #ef4444;
-    }
-
-    .leg-toda {
-      background: #fb923c;
-    }
-
-    .leg-asda {
-      background: #f97316;
-    }
-
-    .leg-required {
-      background: rgba(250, 204, 21, 0.95);
-    }
-
-    .leg-displaced {
-      background:
-        repeating-linear-gradient(
-          135deg,
-          rgba(125, 211, 252, 0.95) 0 3px,
-          rgba(125, 211, 252, 0.22) 3px 6px
-        );
-      border-radius: 2px;
-    }
-
-    .leg-intersection {
-      background: rgba(226, 237, 246, 0.95);
-    }
-
-    .leg-vacate {
-      background: rgba(244, 114, 182, 0.95);
-    }
-
-    .leg-ldr-dry-omc {
-      background: rgba(250, 204, 21, 0.95);
-    }
-
-    .leg-ldr-wet-omc {
-      background: rgba(14, 165, 233, 0.95);
-    }
-
-    .sw-to-run {
-      background: #38bdf8;
-    }
-
-    .sw-to-dist {
-      background: #a855f7;
-    }
-
-    .sw-asdr {
-      background: #f97316;
-    }
-
-    .sw-ldr-afm,
-    .sw-ldr-dry {
-      background: #22c55e;
-    }
-
-    .sw-ldr-wet {
-      background: #38bdf8;
-    }
-
     .runway-section-row {
       margin-top: 0;
     }
@@ -881,19 +634,6 @@
 
     .limiter-strip.bad {
       border-color: rgba(255, 92, 92, 0.35);
-    }
-
-    .tick-label {
-      position: absolute;
-      top: -1.05rem;
-      left: 50%;
-      transform: translateX(-50%);
-      font-size: 0.65rem;
-      letter-spacing: 0.10em;
-      text-transform: uppercase;
-      white-space: nowrap;
-      color: rgba(250, 204, 21, 0.95);
-      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8);
     }
 
     .subsection-title {
@@ -1112,16 +852,21 @@ input[type=number]::-webkit-inner-spin-button { appearance: none; }
 .results { --margin: var(--data); }
 .results.limited { --margin: var(--bad); }
 .metrics div:last-child strong, .checkline { color: var(--margin); }
-.strip {
-  position: relative;
+.diagram { font-variant-numeric: tabular-nums; container-type: inline-size; }
+.runway-track {
   height: 65px;
-  background: linear-gradient(to right, #245a91 var(--used), #3c424b var(--used));
-  border-block: 2px solid #b7c3d0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  position: relative;
+  background: repeating-linear-gradient(125deg,#313743 0 5px,transparent 5px 10px);
 }
-.limited .strip { background: #812f39; }
+.runway-track.has-taxiways { margin-top: 30px; }
+.taxiway-caption { position:absolute; bottom:calc(100% + 13px); color:var(--muted); font-size:12px; }
+.weather-basis { display:block; color:var(--muted); font-size:13px; line-height:1.4; margin-bottom:6px; }
+.pavement { position: relative; height:100%; background:#3c424b; border-block: 2px solid #b7c3d0; }
+.used, .displaced, .strip { position: absolute; inset-block: 0; }
+.used { background: #245a91; }
+.limited .used { background: #812f39; }
+.displaced { border-right: 2px solid white; background: repeating-linear-gradient(125deg,#1119 0 5px,#ffffff22 5px 10px); }
+.strip { right:0; display:flex; align-items:center; justify-content:space-between; }
 .strip::before, .strip::after {
   content: "";
   height: 84%;
@@ -1136,9 +881,38 @@ input[type=number]::-webkit-inner-spin-button { appearance: none; }
 }
 .strip span, .strip em { position: absolute; left: 10%; transform: translateX(-50%) rotate(-90deg); font: bold 20px Arial; }
 .strip em { left: 90%; transform: translateX(-50%) rotate(90deg); }
-.strip b { position: absolute; left: var(--used); width: 3px; transform: translateX(-50%); background: #8dd4ff; top: -10px; bottom: -10px; }
-.strip b::before { content: ""; position: absolute; top: -3px; left: -5px; border: 6.5px solid transparent; border-top-color: #8dd4ff; }
-.scale { display: flex; justify-content: space-between; color: var(--muted); font-size: 13px; padding-top: 15px; background: repeating-linear-gradient(to right,#747b84 0 1px,transparent 1px 10%) 0 4px / 100% 5px no-repeat; }
+.taxiway, .pin { position:absolute; top:-6px; bottom:0; transform:translateX(-50%); }
+.taxiway { border-left:2px dashed #ffd36b; }
+.taxiway span { position:absolute; bottom:calc(100% + 6px); left:-1px; transform:translateX(-50%); white-space:nowrap; font-size:12px; color:#ffd36b; }
+.taxiway b { display:inline-block; font-size:13px; text-align:center; min-width:20px; padding:1px 3px; border:1px solid; border-radius:4px; }
+.taxiway .chosen b { background:#ffd36b; color:#191a1c; border-color:#ffd36b; }
+.pin { top:0; width:2px; background:currentColor; box-shadow: 0 0 2px #172633; }
+.pin.primary { width:3px; top:-4px; bottom:-4px; }
+.pin.primary::before { content:""; position:absolute; top:-5px; left:50%; transform:translateX(-50%); border:6px solid transparent; border-top-color:currentColor; }
+.scale { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; padding-top: 11px; background: repeating-linear-gradient(to right,#747b84 0 1px,transparent 1px 10%) 0 4px / 100% 4px no-repeat; }
+.threshold-note { color:var(--muted); font-size:12px; padding-top:5px; }
+.distance-row { margin-top: 13px; color:var(--tone); }
+.lane, .lane-base { height: 5px; position: relative; }
+.lane-base { background:#444c59; border-radius:2px; }
+.lane-base::after { content:""; position:absolute; right:0; top:-2px; height:9px; width:1px; background:#a3adba; }
+.lane i, .lane b { position:absolute; height:100%; background:currentColor; }
+.lane b { background:repeating-linear-gradient(90deg,currentColor 0 4px,transparent 4px 7px); border-right:2px solid; }
+.lane-values { margin-top:6px; display:flex; align-items:baseline; gap:5px 14px; flex-wrap:wrap; font-size:13px; }
+.lane-values strong { min-width:54px; }
+.lane-values span { white-space:nowrap; color:var(--muted); }
+.lane-values b { color:var(--text); }
+.lane-values .omc b { color:var(--tone); }
+.current .lane-values strong::before { content:"▸ "; }
+@media (max-width:480px) {
+  .lane-values { gap:4px 8px; font-size:12px; }
+  .lane-values strong { min-width:45px; }
+  .taxiway span, .taxiway-caption { font-size:11px; }
+  .lane-values strong { font-size:11px; }
+}
+@container (max-width: 500px) {
+  .taxiway-caption { bottom:calc(100% + 38px); }
+  .runway-track.has-taxiways { margin-top:48px; }
+}
 .checkline { font-weight: 600; margin: 19px 0; font-size: 15px; }
 .figures { border-block: 1px solid var(--border); padding-block: 23px; }
 .figures b { font-size: 22px; }
@@ -1150,7 +924,6 @@ input[type=number]::-webkit-inner-spin-button { appearance: none; }
 .breakdown { border-top: 1px solid var(--border); padding-top: 10px; }
 .breakdown summary { padding: 13px 0 4px; color: var(--accent); cursor: pointer; font-size: 15px; }
 .breakdown p, footer { color: var(--muted); font-size: 13px; line-height: 1.5; }
-.breakdown .runway-wrapper { margin: 36px 12px 18px; }
 footer { padding: 18px 0; text-align: center; }
 @media (max-width: 960px), (orientation: portrait) {
   .workspace { grid-template-columns: minmax(0, 1fr); gap: 12px; }
@@ -1179,7 +952,7 @@ footer { padding: 18px 0; text-align: center; }
   .figures small, .metrics small { font-size: 12px; }
   .wind svg { width: 60px; }
   .wind { gap: 12px; font-size: 13px; }
-  .strip { height: 48px; }
+  .runway-track { height: 50px; }
   .strip span, .strip em { font-size: 15px; }
   .inputs:has(> :nth-child(4)) { grid-auto-flow: column; grid-template-columns: none; }
   .inputs:has(> :nth-child(4)) label { font-size: 11px; }
