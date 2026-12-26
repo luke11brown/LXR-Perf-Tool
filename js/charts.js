@@ -32,6 +32,13 @@ function isaAt(pa) {
   return 15 - 2 * pa / 1000;
 }
 
+function displayPressureAltitude(pa) {
+  // Preserve the sign and boundary crossing even for a fractional foot.
+  if (pa < 0) return Math.min(-0.1, round(pa, 1));
+  if (pa > 6000) return Math.max(6000.1, round(pa, 1));
+  return Math.round(pa);
+}
+
 function chartLine(key, index) {
   const [cold, hot, end = 30] = DISTANCE_CHARTS[key].lines[index];
   const table = key.startsWith("takeoff") ? TO_TABLE : LDG_TABLE;
@@ -67,7 +74,9 @@ function traceData(key, inputs, mode) {
   const curve = WIND_FACTORS[key][wind < 0 ? "tail" : "head"];
   const oat = isaAt(pa) + (paper ? dev : Math.max(0, dev));
   const start = paper ? paperBase(key, pa, dev) : base[key.endsWith("run") ? "run" : "dist"];
-  if (pa < 0 || pa > 6000) return { error: "Pressure altitude outside 0–6,000 ft." };
+  if (pa < 0 || pa > 6000) {
+    return { error: `PA ${displayPressureAltitude(pa)} ft is ${pa < 0 ? "below 0 ft" : "above 6,000 ft"}. Check elevation and QNH. The AFM has no distance data at this altitude.` };
+  }
   if (dev < -20 || (!paper && dev > 20)) {
     return { error: "Temperature outside the app range of ISA −20°C to ISA +20°C." };
   }
@@ -170,7 +179,9 @@ function showTraceViewer(inputs) {
     const wind = full ? inputs.component : accountableWindComponent(inputs.component);
     const basis = full ? "Full component" : "OM-C component";
     const windText = Math.abs(wind).toFixed(1) + " kt " + (wind < 0 ? "tailwind" : "headwind");
-    const label = `${escHtml(inputs.label)} · ${Math.round(inputs.pa)} ft PA · OAT ${round(isaAt(inputs.pa) + inputs.dev, 1)}°C · ${basis} ${windText}`;
+    const altitude = inputs.actualPa < 0
+      ? `${displayPressureAltitude(inputs.actualPa)} ft PA · 0 ft reference only` : `${displayPressureAltitude(inputs.pa)} ft PA`;
+    const label = `${escHtml(inputs.label)} · ${altitude} · OAT ${round(isaAt(inputs.pa) + inputs.dev, 1)}°C · ${basis} ${windText}`;
     const note = full ? "AFM paper trace. Full wind component, before OM-C factors."
       : mode.value === "school" ? "Actual OAT. Before OM-C runway factors."
       : inputs.dev < 0 ? "Below ISA. App trace starts at ISA, with no cold credit." : "Before OM-C runway factors.";

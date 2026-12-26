@@ -1013,6 +1013,7 @@ footer { padding: 18px 0; text-align: center; }
 .pending { min-height: 290px; display: grid; justify-items: center; align-content: center; text-align: center; }
 .pending svg { width: 95px; fill: none; stroke: #667384; stroke-width: 1.75; margin-bottom: 16px; }
 .pending p { max-width: 330px; margin: 8px auto; line-height: 1.5; color: var(--muted); }
+.pa-note { color: var(--warn); border-left: 3px solid; padding: 3px 10px; margin-top: 12px; font-size: 14px; line-height: 1.4; }
 .isa-note { color: #bddafa; font-size: 14px; margin-top: 12px; line-height: 1.45; }
 .trace-open { margin-top: 14px; width: 100%; }
 #traceViewer { color: var(--text); background: var(--panel); width: min(1040px, 98vw); max-width: none; max-height: 95dvh; padding: 0; border: 1px solid var(--border); border-radius: 14px; }

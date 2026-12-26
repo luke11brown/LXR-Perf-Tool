@@ -155,3 +155,56 @@ test("OM-C C-5 uses the AFM 50 ft distance for every stopway and clearway check"
     assert.deepEqual(Array.from(stopway.checks, ([, limit, req]) => limit >= req), [false, false, true]);
   }
 });
+
+test("LGKM 13 at QNH 1022 retains negative PA and uses a separate sea-level reference", () => {
+  const air = app.performanceAtmosphere(199, 1022, 10);
+  close(air.actualPa, -63.5);
+  close(air.actualDev, -5.127);
+  close(air.pa, 0);
+  close(air.dev, -5);
+  for (const phase of ["takeoff", "landing"]) {
+    const base = app.interpTOLD(air.pa, air.dev, data[phase + "Table"]);
+    const inputs = { ...air, component: -3, base };
+    for (const metric of ["run", "distance"]) {
+      const key = phase + "_" + metric;
+      const table = app.traceData(key, inputs, "app");
+      close(table.oat, 15);
+      close(table.wind, -4.5);
+      close(table.start, data[phase + "Table"][0][metric === "run" ? 0 : 1]);
+      for (const mode of ["paper", "school"]) {
+        const trace = app.traceData(key, inputs, mode);
+        close(trace.oat, 10);
+        close(trace.wind, mode === "paper" ? -3 : -4.5);
+        close(trace.start, app.paperBase(key, 0, -5));
+        assert.ok(Number.isFinite(trace.result));
+      }
+    }
+  }
+});
+
+test("0 ft reference keeps OAT fixed on warm days and respects temperature bounds", () => {
+  const air = app.performanceAtmosphere(10, 1022, 20);
+  close(air.actualPa, -252.5);
+  close(air.dev, 5);
+  const base = app.interpTOLD(air.pa, air.dev, data.takeoffTable);
+  close(base.run, 260);
+  close(base.dist, 462.5);
+  close(app.interpRoc(air.pa, air.dev), 1015);
+  const hot = app.performanceAtmosphere(10, 1022, 35.1);
+  assert.match(app.traceData("takeoff_run", { ...hot, component: 0, base }, "app").error, /Temperature/);
+});
+
+test("published PA bounds remain inclusive and upper limits cannot become references", () => {
+  for (const elevation of [0, 2000, 6000, 6001]) {
+    const air = app.performanceAtmosphere(elevation, 1013.25, 15);
+    close(air.actualPa, elevation);
+    close(air.pa, elevation);
+    close(air.actualDev, air.dev);
+    const base = app.interpTOLD(air.pa, air.dev, data.takeoffTable);
+    for (const mode of ["app", "school", "paper"]) {
+      const trace = app.traceData("takeoff_run", { ...air, component: 0, base }, mode);
+      if (elevation > 6000) assert.match(trace.error, /6001 ft is above 6,000 ft/);
+      else assert.ok(Number.isFinite(trace.result));
+    }
+  }
+});

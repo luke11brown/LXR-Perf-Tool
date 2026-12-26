@@ -578,7 +578,7 @@
         (panel.id === "tab-landing" && arrivalUsesDepartureRunway && document.querySelector("#tab-takeoff .entry :invalid"));
     }
 
-    function renderPhase(id, { runway, checks, diagram, figures, direction, heading, speed, warnings, pa, isaDev, component, base }) {
+    function renderPhase(id, { runway, checks, diagram, figures, direction, heading, speed, warnings, air, component, base }) {
       const panel = document.getElementById(id);
       const find = selector => panel.querySelector(selector);
       const arrival = id === "tab-landing";
@@ -605,13 +605,19 @@
       find(".wx-actions").querySelectorAll("button:not(.paste)").forEach(btn => btn.hidden = !station);
       if (!ready) return false;
 
-      const inputs = { arrival, pa, dev: isaDev, component, base, vrb: direction === "VRB",
+      const { pa, dev: isaDev, actualPa } = air;
+      const reference = actualPa < 0;
+      const inputs = { arrival, pa, dev: isaDev, actualPa, component, base, vrb: direction === "VRB",
         label: arrival ? formatArrivalRunwayLabel() : formatRunwayLabel() };
       find(".trace-open").onclick = () => showTraceViewer(inputs);
       const phase = arrival ? "landing" : "takeoff";
       const errors = ["run", "distance"].map(metric => traceData(phase + "_" + metric, inputs, "app").error).filter(Boolean);
       const blocked = errors.length > 0;
       for (const el of panel.querySelectorAll(".metrics, .diagram, .figures, .breakdown")) el.hidden = blocked;
+      const note = find(".pa-note");
+      note.hidden = !reference;
+      note.textContent = reference
+        ? `PA ${displayPressureAltitude(actualPa)} ft is below the AFM range. 0 ft reference only. Verify independently.` : "";
       const below = isaDev < 0 && !blocked;
       find(".isa-note").hidden = !below;
       find(".isa-note").textContent = below
@@ -633,9 +639,10 @@
         find(".diagram").innerHTML = runwayDiagram(runway, diagram, required, available);
       }
       find(".checkline").textContent = blocked ? "Distance check unavailable · verify with the AFM"
-        : (limited ? "×  Insufficient " : "✓  Within ") + key +
+        : (reference ? "0 ft reference · " : "") +
+          (limited ? "×  Insufficient " : reference ? "Within " : "✓  Within ") + key +
           (arrival ? (diagram.wet ? " · Wet" : " · Dry") : "") + " · OM-C distance check" + (checks.length > 1 ? " (smallest margin)" : "");
-      find(".results").classList.toggle("caution", blocked || warnings.length > 0);
+      find(".results").classList.toggle("caution", reference || blocked || warnings.length > 0);
       if (blocked) warnings.push(...new Set(errors));
       setWindWarning(find(".inline-warning"), warnings);
       find(".figures").innerHTML = figures.map(([name, value, unit = "m"]) =>
@@ -1488,6 +1495,15 @@
       return { massOk, cgOk, polyOk, ok: massOk && cgOk && polyOk };
     }
 
+    // The AFM tables and graphs start at sea level. Below that, keep the
+    // computed atmosphere for display and construct a separate 0 ft case
+    // at the same OAT. Never substitute the upper altitude boundary.
+    function performanceAtmosphere(elevation, qnh, oat) {
+      const actualPa = elevation + (1013.25 - qnh) * 30;
+      const pa = Math.max(0, actualPa);
+      return { actualPa, actualDev: oat - isaAt(actualPa), pa, dev: oat - isaAt(pa) };
+    }
+
     function interpTOLD(pa, isaDev, table) {
       const paClamped = clamp(pa, ALT_GRID_TOLD[0], ALT_GRID_TOLD[ALT_GRID_TOLD.length - 1]);
       const devClamped = clamp(isaDev, TEMP_DEV_GRID[0], TEMP_DEV_GRID[TEMP_DEV_GRID.length - 1]);
@@ -1663,10 +1679,13 @@
       });
     }
 
-    function setSummaryLine(id, text, ok) {
+    function setSummaryLine(id, text, ok, reference = "") {
       const el = document.getElementById(id);
-      el.textContent = text;
-      el.classList.toggle("summary-line-ok", ok);
+      el.textContent = reference
+        ? (ok ? "CHECK" : "NOT OK") + " – " + reference + " · " + text.replace(/^(?:NOT )?OK – /, "")
+        : text;
+      el.classList.toggle("summary-line-warn", ok && !!reference);
+      el.classList.toggle("summary-line-ok", ok && !reference);
       el.classList.toggle("summary-line-bad", !ok);
     }
 
@@ -1847,21 +1866,15 @@
       const runwayAsda = depIntersection ? depIntersection.asda ?? runwayTora : Number(getValue("runwayAsda")) || 1;
       const depRunwayLda = parseFloat(document.getElementById("runwayLda").value) || runwayTora;
       const runwayLda = parseFloat(document.getElementById("arrLda").value) || 1;
-      const pa = fieldElev + (1013.25 - qnh) * 30;
-      const isaTemp = isaAt(pa);
-      const isaDev = oat - isaTemp;
-
-      document.getElementById("pa").value = round(pa, 0);
-      document.getElementById("isaDev").value = round(isaDev, 1);
-
-      const arrFieldElev = Number(getValue("arrFieldElev"));
-      const arrQnh = parseFloat(document.getElementById("arrQnh").value) || qnh;
-      const arrOat = Number(getValue("arrOat"));
-      const arrPa = arrFieldElev + (1013.25 - arrQnh) * 30;
-      const arrIsaTemp = isaAt(arrPa);
-      const arrIsaDev = arrOat - arrIsaTemp;
-      document.getElementById("arrPa").value = round(arrPa, 0);
-      document.getElementById("arrIsaDev").value = round(arrIsaDev, 1);
+      const depAir = performanceAtmosphere(fieldElev, qnh, oat);
+      const arrAir = performanceAtmosphere(Number(getValue("arrFieldElev")),
+        parseFloat(getValue("arrQnh")) || qnh, Number(getValue("arrOat")));
+      const depReference = depAir.actualPa < 0;
+      const arrReference = arrAir.actualPa < 0;
+      document.getElementById("pa").value = displayPressureAltitude(depAir.actualPa);
+      document.getElementById("isaDev").value = round(depAir.actualDev, 1);
+      document.getElementById("arrPa").value = displayPressureAltitude(arrAir.actualPa);
+      document.getElementById("arrIsaDev").value = round(arrAir.actualDev, 1);
 
       const rwHeading = parseFloat(document.getElementById("rwHeading").value) || 0;
       const arrHeading = Number(getValue("arrHeading"));
@@ -1958,8 +1971,8 @@
       const depTafAssessment = assessTafAdvisory({ phase: "departure", taf: departureTaf, runwayHeading: rwHeading });
       const arrTafAssessment = assessTafAdvisory({ phase: "arrival", taf: effectiveArrivalTaf, runwayHeading: arrHeading });
 
-      const baseTO = interpTOLD(pa, isaDev, TO_TABLE);
-      const baseLDG = interpTOLD(arrPa, arrIsaDev, LDG_TABLE);
+      const baseTO = interpTOLD(depAir.pa, depAir.dev, TO_TABLE);
+      const baseLDG = interpTOLD(arrAir.pa, arrAir.dev, LDG_TABLE);
       const grass = surfaceCfg;
       const landingSurfaceDry = GRASS_FACTORS[surfaceKeyFrom(arrSurfaceBase, "dry")] || arrSurfaceCfg;
       const landingSurfaceWet = GRASS_FACTORS[surfaceKeyFrom(arrSurfaceBase, "wet")] || arrSurfaceCfg;
@@ -1991,7 +2004,7 @@
       document.getElementById("ldgDistDry").textContent = Math.ceil(ldgDistDry);
       document.getElementById("ldgDistWet").textContent = Math.ceil(ldgDistWet);
 
-      const roc = interpRoc(pa, isaDev);
+      const roc = interpRoc(depAir.pa, depAir.dev);
       document.getElementById("roc").textContent = round(roc, 0);
 
       // OM-C factored runway requirements.
@@ -2009,10 +2022,10 @@
       document.getElementById("reqLdaDry").textContent = Math.ceil(reqLdaDry);
       document.getElementById("reqLdaWet").textContent = Math.ceil(reqLdaWet);
 
-      function statusSpan(elId, ok) {
+      function statusSpan(elId, ok, reference) {
         const el = document.getElementById(elId);
-        el.textContent = ok ? "OK" : "NOT OK";
-        el.className = ok ? "fact-status-ok" : "fact-status-bad";
+        el.textContent = (ok ? (reference ? "Within limit" : "OK") : "NOT OK") + (reference ? " · 0 ft reference" : "");
+        el.className = !ok ? "fact-status-bad" : reference ? "summary-line-warn" : "fact-status-ok";
       }
 
       const tora125Ok = reqTora125 <= runwayTora;
@@ -2032,10 +2045,10 @@
       const ldaDryOk = reqLdaDry <= runwayLda;
       const ldaWetOk = reqLdaWet <= runwayLda;
 
-      statusSpan("reqTora125Status", tora125Ok);
-      statusSpan("reqStopwayStatus", stopwayOk);
-      statusSpan("reqLdaDryStatus", ldaDryOk);
-      statusSpan("reqLdaWetStatus", ldaWetOk);
+      statusSpan("reqTora125Status", tora125Ok, depReference);
+      statusSpan("reqStopwayStatus", stopwayOk, depReference);
+      statusSpan("reqLdaDryStatus", ldaDryOk, arrReference);
+      statusSpan("reqLdaWetStatus", ldaWetOk, arrReference);
 
       document.getElementById("declRwy").textContent = formatRunwayLabel();
       document.getElementById("declArrRwy").textContent = formatArrivalRunwayLabel();
@@ -2069,8 +2082,8 @@
       }
 
       if (takeoffLimiting.length === 0) {
-        takeoffLimiterText.textContent = `OK — take-off requirements within available runway.`;
-        takeoffLimiterStrip.classList.add("ok");
+        takeoffLimiterText.textContent = depReference ? "0 ft reference only · Verify takeoff performance." : "OK — take-off requirements within available runway.";
+        takeoffLimiterStrip.classList.toggle("ok", !depReference);
         takeoffLimiterStrip.classList.remove("bad");
       } else {
         takeoffLimiterText.textContent = `LIMITED — ` + takeoffLimiting.join(" | ");
@@ -2079,8 +2092,8 @@
       }
 
       if (activeLdaOk) {
-        landingLimiterText.textContent = `OK — active LDR (OM-C) within LDA.`;
-        landingLimiterStrip.classList.add("ok");
+        landingLimiterText.textContent = arrReference ? "0 ft reference only · Verify landing performance." : "OK — active LDR (OM-C) within LDA.";
+        landingLimiterStrip.classList.toggle("ok", !arrReference);
         landingLimiterStrip.classList.remove("bad");
       } else {
         landingLimiterText.textContent = `LIMITED — active LDR (OM-C) ${Math.ceil(activeReqLdaVal)} m > LDA ${round(runwayLda, 0)} m`;
@@ -2098,7 +2111,7 @@
         runway: getSelectedRunway("savedRunwaySelect"),
         checks: takeoff.checks,
         figures: [["TORR · AFM", Math.ceil(toRun)], ["TODR · AFM", Math.ceil(toDist)], ["Climb · 76 kt", Math.round(roc), "ft/min"]],
-        direction: windDirRaw, heading: rwHeading, speed: windSpd, warnings: depWindWarnings, pa, isaDev,
+        direction: windDirRaw, heading: rwHeading, speed: windSpd, warnings: depWindWarnings, air: depAir,
       });
       const arrivalRunway = getArrivalRunwayForVisuals();
       const length = Math.max(runwayLda, arrivalUsesDepartureRunway ? fullTora : Number(arrivalRunway?.tora) || 0);
@@ -2119,7 +2132,7 @@
           [usingWet ? "Wet LD · AFM" : "Dry LD · AFM", Math.ceil(activeLdgDist)],
           [usingWet ? "Dry LD · AFM" : "Wet LD · AFM", Math.ceil(usingWet ? ldgDistDry : ldgDistWet)],
         ],
-        direction: arrWindDirRaw, heading: arrHeading, speed: arrWindSpd, warnings: arrWindWarnings, pa: arrPa, isaDev: arrIsaDev,
+        direction: arrWindDirRaw, heading: arrHeading, speed: arrWindSpd, warnings: arrWindWarnings, air: arrAir,
       });
       const invalid = !takeoffReady || !landingReady;
       document.getElementById("exportPdfBtn").disabled = invalid;
@@ -2141,7 +2154,8 @@
       const sumPerfToText = declaredStopwayOrClearway
         ? `${toOk ? "OK" : "NOT OK"} – Minimum TORA ${Math.ceil(reqTora100)} m, TODA ${Math.ceil(reqToda115)} m and ASDA ${Math.ceil(reqAsda130)} m based on AFM TODR.`
         : `${toOk ? "OK" : "NOT OK"} – OM-C TORR (1.25 × AFM TODR) ${Math.ceil(reqTora125)} m ${toOk ? "≤" : ">"} TORA ${Math.floor(runwayTora)} m.`;
-      setSummaryLine("sumPerfTo", sumPerfToText, toOk);
+      const referenceLabel = air => air.actualPa < 0 ? `0 ft reference (PA ${displayPressureAltitude(air.actualPa)} ft)` : "";
+      setSummaryLine("sumPerfTo", sumPerfToText, toOk, referenceLabel(depAir));
 
       const ldgCriterionOk = usingWet ? ldaWetOk : ldaDryOk;
       const sumPerfLdgText = usingWet
@@ -2151,7 +2165,7 @@
         : (ldgCriterionOk
           ? `OK – LDR dry (AFM) ${Math.ceil(ldgDistDry)} m; LDR dry (OM-C) ${Math.ceil(reqLdaDry)} m ≤ LDA ${round(runwayLda, 0)} m.`
           : `NOT OK – LDR dry (OM-C) ${Math.ceil(reqLdaDry)} m exceeds LDA ${round(runwayLda, 0)} m.`);
-      setSummaryLine("sumPerfLdg", sumPerfLdgText, ldgCriterionOk);
+      setSummaryLine("sumPerfLdg", sumPerfLdgText, ldgCriterionOk, referenceLabel(arrAir));
 
       const sumWindText = windOk
         ? `OK – departure ${headStr.toLowerCase()}, ${formatAccountableWind(performanceHeadwind)}.\nArrival ${arrHeadStr.toLowerCase()}, ${formatAccountableWind(arrPerformanceHeadwind)}.\nWind speeds ≤ 40 kt, crosswind within 18 kt demonstrated where assessed, tailwind within ${MAX_RECOMMENDED_TAILWIND} kt recommendation.`
@@ -2161,10 +2175,11 @@
       const runwayOk = toOk && ldgCriterionOk;
       const runwayLabelForSummary = formatRunwayLabel();
       const arrivalLabelForSummary = formatArrivalRunwayLabel();
-      const sumRunwayText = runwayOk
-        ? `Departure ${runwayLabelForSummary}: TORA ${round(runwayTora, 0)} m, TODA ${round(runwayToda, 0)} m, ASDA ${round(runwayAsda, 0)} m sufficient.\nArrival ${arrivalLabelForSummary}: LDA ${round(runwayLda, 0)} m sufficient.`
-        : `Departure ${runwayLabelForSummary}: declared distances TORA ${round(runwayTora, 0)} m, TODA ${round(runwayToda, 0)} m, ASDA ${round(runwayAsda, 0)} m may be insufficient.\nArrival ${arrivalLabelForSummary}: LDA ${round(runwayLda, 0)} m may be insufficient.`;
-      setSummaryLine("sumRunway", sumRunwayText, runwayOk);
+      const runwayStatus = (ok, reference) => (ok ? "within limits" : "shortfall") + (reference ? " at 0 ft reference" : "");
+      const sumRunwayText = `Departure ${runwayLabelForSummary} · TORA ${round(runwayTora, 0)} m, TODA ${round(runwayToda, 0)} m, ASDA ${round(runwayAsda, 0)} m · ${runwayStatus(toOk, depReference)}.\nArrival ${arrivalLabelForSummary} · LDA ${round(runwayLda, 0)} m · ${runwayStatus(ldgCriterionOk, arrReference)}.`;
+      const referencePhases = [depReference && "takeoff", arrReference && "landing"].filter(Boolean).join(" and ");
+      setSummaryLine("sumRunway", sumRunwayText, runwayOk,
+        referencePhases ? `Verify ${referencePhases} independently (0 ft reference)` : "");
 
       const nonCompliance = [];
       if (includeLoad && !wbOk) nonCompliance.push("W&B outside AFM limits");
@@ -2393,6 +2408,11 @@
       const ldaWetBad = startsNotOk("reqLdaWetStatus");
       const requiredTorrReport = declaredStopwayOrClearwayReport ? getText("reqTora100") : getText("reqTora125");
 
+      function printPressureAltitude(id) {
+        const value = getValue(id);
+        return escHtml(value) + " ft" + (Number(value) < 0 ? " · 0 ft reference only" : "");
+      }
+
       function isaNotesForExport() {
         return [...document.querySelectorAll(".isa-note:not([hidden])")].map(note =>
           `<p>${note.closest(".flight").id === "tab-takeoff" ? "Takeoff" : "Landing"} · Below ISA. ISA column used without cold credit.</p>`
@@ -2554,7 +2574,7 @@
           <div class="k">Surface</div><div class="v">${escHtml(depSurfaceText)}</div>
           <div class="k">Elevation</div><div class="v">${escHtml(getValue("fieldElev"))} ft</div>
           <div class="k">QNH</div><div class="v">${escHtml(getValue("qnh"))} hPa</div>
-          <div class="k">Pressure altitude</div><div class="v">${escHtml(getValue("pa"))} ft</div>
+          <div class="k">Pressure altitude</div><div class="v">${printPressureAltitude("pa")}</div>
           <div class="k">OAT / ISA dev</div><div class="v">${escHtml(getValue("oat"))} °C / ${escHtml(getValue("isaDev"))} °C</div>
           <div class="k">Wind</div><div class="v${classIfBad(depWindBad)}">${escHtml((String(getValue("windDir")).trim().toUpperCase() === "VRB") ? "VRB" : `${getValue("windDir")}°T`)} / ${escHtml(getValue("windSpd"))} kt</div>
           <div class="k">Wind credit</div><div class="v${classIfBad(depWindBad)}">${escHtml(depWindComponentsText)}</div>
@@ -2588,7 +2608,7 @@
           <div class="k">Surface</div><div class="v">${escHtml(arrSurfaceText)}</div>
           <div class="k">Elevation</div><div class="v">${escHtml(getValue("arrFieldElev"))} ft</div>
           <div class="k">QNH</div><div class="v">${escHtml(getValue("arrQnh"))} hPa</div>
-          <div class="k">Pressure altitude</div><div class="v">${escHtml(getValue("arrPa"))} ft</div>
+          <div class="k">Pressure altitude</div><div class="v">${printPressureAltitude("arrPa")}</div>
           <div class="k">OAT / ISA dev</div><div class="v">${escHtml(getValue("arrOat"))} °C / ${escHtml(getValue("arrIsaDev"))} °C</div>
           <div class="k">Wind</div><div class="v${classIfBad(arrWindBad)}">${escHtml((String(getValue("arrWindDir")).trim().toUpperCase() === "VRB") ? "VRB" : `${getValue("arrWindDir")}°T`)} / ${escHtml(getValue("arrWindSpd"))} kt</div>
           <div class="k">Wind credit</div><div class="v${classIfBad(arrWindBad)}">${escHtml(arrWindComponentsText)}</div>

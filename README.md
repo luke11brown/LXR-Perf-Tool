@@ -106,10 +106,22 @@ the Rev.04 figures. The graphs use separate wind factors for each metric.
 These are approximate ratios read from the printed guide lines, interpolated
 piecewise in knots. The AFM does not publish exact numerical wind multipliers.
 The trace and the calculation use the same ratios. The app withholds the
-phase check when either metric leaves the chart, pressure altitude is outside
-0–6,000 ft, or the deviation is below ISA−20°C or above ISA+20°C. The paper
-view only traces points supported by its two panels. These bounds govern
-the app, not the aircraft's operating envelope.
+phase check when either metric leaves the chart, pressure altitude exceeds
+6,000 ft, or the deviation at the lookup altitude is below ISA−20°C or above
+ISA+20°C. The paper view only traces points supported by its two panels.
+
+#### Pressure altitude below zero
+
+High QNH can produce a negative pressure altitude. The AFM tables and charts
+start at 0 ft. The app keeps the computed PA and corresponding ISA deviation
+in the input panel. It shows a separate **0 ft reference only** for distances,
+climb, margins and traces. For that reference it keeps the OAT, recomputes the
+deviation relative to 15°C and applies the usual table and chart rules. The
+paper trace uses actual OAT. No data are extrapolated below the AFM range.
+
+This is an app convention. The AFM does not specify performance at negative
+PA. Verify independently. The summary marks a positive reference margin as
+CHECK and still flags any shortfall.
 
 #### Worked-example comparison
 
